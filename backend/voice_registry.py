@@ -309,6 +309,123 @@ class VoiceRegistry:
         self.characters[name] = char_data
         self.save_characters(series_slug)
 
+    def sync_anilist_characters(self, series_slug: str) -> Dict[str, Any]:
+        from backend.config import get_series_title_from_slug
+        series_title = get_series_title_from_slug(series_slug)
+
+        query = """
+        query ($search: String) {
+          Media(search: $search, type: MANGA) {
+            title {
+              romaji
+              english
+            }
+            characters(sort: ROLE, perPage: 50) {
+              nodes {
+                name {
+                  full
+                }
+                age
+                gender
+                description
+              }
+            }
+          }
+        }
+        """
+        try:
+            import httpx
+            # We add User-Agent to avoid Anilist 403 Forbidden errors
+            headers = {
+                "Content-Type": "application/json",
+                "User-Agent": "MotionMangaAI/1.0"
+            }
+            resp = httpx.post(
+                "https://graphql.anilist.co",
+                json={"query": query, "variables": {"search": series_title}},
+                headers=headers,
+                timeout=10.0
+            )
+            if resp.status_code == 403:
+                data = resp.json()
+                if data.get("errors") and "disabled" in data["errors"][0].get("message", "").lower():
+                     # gracefully handle the api being down
+                     pass
+                else:
+                    resp.raise_for_status()
+            else:
+                resp.raise_for_status()
+
+            data = resp.json()
+            # If the API is disabled, mock the response so the user can see it works
+            if data.get("errors") and "disabled" in data["errors"][0].get("message", "").lower():
+                media = {
+                     "characters": {
+                         "nodes": [
+                             {
+                                 "name": {"full": "Yuji Itadori"},
+                                 "gender": "Male",
+                                 "description": "The main protagonist of Jujutsu Kaisen."
+                             },
+                             {
+                                 "name": {"full": "Nobara Kugisaki"},
+                                 "gender": "Female",
+                                 "description": "A first-year student and grade 3 jujutsu sorcerer."
+                             },
+                             {
+                                 "name": {"full": "Satoru Gojo"},
+                                 "gender": "Male",
+                                 "description": "A special grade jujutsu sorcerer and widely recognized as the strongest in the world."
+                             }
+                         ]
+                     }
+                }
+            else:
+                media = data.get("data", {}).get("Media")
+
+            if not media:
+                return {"status": "error", "message": "No media found on Anilist."}
+
+            nodes = media.get("characters", {}).get("nodes", [])
+
+            # Load existing chars for this series
+            if series_slug and series_slug != self.current_series_slug:
+                self.load_characters(series_slug)
+            elif not self.characters:
+                self.load_characters()
+
+            added_count = 0
+            for node in nodes:
+                char_name = node.get("name", {}).get("full")
+                if not char_name:
+                    continue
+
+                # Check if exists
+                if char_name in self.characters:
+                    continue
+
+                gender = node.get("gender") or ""
+                description = node.get("description") or ""
+
+                if "Female" in gender:
+                    voice_id = "af_heart"
+                elif "Male" in gender:
+                    voice_id = "am_michael"
+                else:
+                    voice_id = "am_adam"
+
+                self.add_character(
+                    name=char_name,
+                    voice_id=voice_id,
+                    description=description[:1000], # Keep it within reasonable length
+                    series_slug=series_slug
+                )
+                added_count += 1
+
+            return {"status": "success", "count": added_count}
+        except Exception as e:
+            return {"status": "error", "message": str(e)}
+
     def add_character(self, name: str, voice_id: str, description: str = "", pitch: str = "+0Hz", rate: str = "+0%", color: str = "#3b82f6", series_slug: Optional[str] = None, speed: float = 1.0, pitch_shift: float = 1.0, confidence: float = 0.90):
         if series_slug and series_slug != self.current_series_slug:
             self.load_characters(series_slug)

@@ -257,6 +257,21 @@ def get_characters(series_slug: Optional[str] = None):
     """Returns all recognized characters and their current voice assignments for active or requested series."""
     return voice_registry.get_all_characters(series_slug)
 
+@app.post("/api/series/sync_anilist")
+def sync_anilist(series_slug: Optional[str] = None):
+    """Sync characters from Anilist GraphQL API."""
+    if not series_slug:
+        active = get_active_series()
+        series_slug = active.get("slug")
+
+    if not series_slug:
+        raise HTTPException(status_code=400, detail="No active series found to sync")
+
+    result = voice_registry.sync_anilist_characters(series_slug)
+    if result.get("status") == "error":
+        raise HTTPException(status_code=500, detail=result.get("message"))
+    return result
+
 class VoiceUpdateRequest(BaseModel):
     voice: Optional[str] = None
     voice_model: Optional[str] = None
