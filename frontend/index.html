@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Motion Manga AI - Voiced & Animated Reader</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Cinzel:wght@600;700;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css?v=2.1">
+</head>
+<body class="theme-dark">
+
+  <!-- =========================================================================
+       PAGE 1: SERIES LIBRARY & DASHBOARD (Opens by default on App Load)
+       ========================================================================= -->
+  <div id="page-dashboard" class="app-page active-page">
+    <!-- Dashboard Top Bar -->
+    <header class="navbar dashboard-navbar">
+      <div class="nav-brand">
+        <div class="brand-logo-frame">
+          <img src="/static/assets/logo.png" alt="Motion Manga AI Logo" class="brand-logo-img">
+        </div>
+        <div class="brand-info">
+          <h1 class="brand-title">MOTION MANGA AI</h1>
+          <span class="brand-subtitle">Library & Motion Reader</span>
+        </div>
+      </div>
+
+      <div class="nav-actions">
+        <div class="stats-chip">
+          <span id="stat-series-count" class="stats-num">0</span>
+          <span class="stats-txt">Series</span>
+        </div>
+        <div class="stats-chip">
+          <span id="stat-chapters-count" class="stats-num">0</span>
+          <span class="stats-txt">Downloaded</span>
+        </div>
+        <button id="btn-top-add-series" class="btn-primary" title="Add a new manga series">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          <span>+ Add Series</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Dashboard Content Area -->
+    <main class="dashboard-viewport">
+      <!-- Hero Banner -->
+      <section class="dashboard-hero">
+        <div class="hero-content">
+          <div class="hero-badge">AI-Powered Motion Reader</div>
+          <h1 class="hero-title">Your Manga & Manhwa Library</h1>
+          <p class="hero-desc">Choose a series below to launch kinetic 2.5D panel zooms, synchronized neural character voice acting, and dynamic combat sound FX.</p>
+
+          <!-- Quick URL Add Form & Local Import -->
+          <div class="hero-actions-container">
+            <form id="dashboard-add-form" class="dashboard-add-form">
+              <div class="dashboard-input-wrapper">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" class="input-icon">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                </svg>
+                <input type="url" id="dashboard-series-url-input" class="hero-input" placeholder="Paste manga / manhwa / manhua URL to add..." required />
+              </div>
+              <button type="submit" id="btn-dashboard-add-submit" class="btn-primary btn-hero-add">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Add to Library</span>
+              </button>
+            </form>
+            <button type="button" id="btn-open-local-import" class="btn-audition btn-hero-import" title="Import local .cbz, .zip or image directory">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Import .CBZ / Local</span>
+            </button>
+          </div>
+          <div id="dashboard-add-error" class="input-error-msg hidden"></div>
+        </div>
+      </section>
+
+      <!-- Series Tiles Section -->
+      <section class="dashboard-library-section">
+        <div class="library-header-row">
+          <div class="library-title-group">
+            <h2 class="library-heading">Manga Collection</h2>
+            <p class="library-subheading">Select any series to enter the cinema motion reader.</p>
+          </div>
+        </div>
+
+        <div id="dashboard-series-grid" class="dashboard-grid">
+          <!-- Dynamically populated with large cover cards -->
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- =========================================================================
+       PAGE 2: MOTION MANGA READER (Full Screen Viewer & Cinematic Engine)
+       ========================================================================= -->
+  <div id="page-reader" class="app-page">
+    <header class="navbar reader-navbar">
+      <!-- Back to Library Button -->
+      <button id="btn-back-to-library" class="action-btn btn-back-library" title="Back to Series Library & Dashboard">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="19" y1="12" x2="5" y2="12"/>
+          <polyline points="12 19 5 12 12 5"/>
+        </svg>
+        <span>Library</span>
+      </button>
+
+      <div class="nav-brand">
+        <div class="brand-logo-frame">
+          <img src="/static/assets/logo.png" alt="Motion Manga AI Logo" class="brand-logo-img" id="brand-logo-img">
+        </div>
+        <div class="brand-info">
+          <h1 class="brand-title" id="brand-title">MOTION MANGA AI</h1>
+          <span class="brand-subtitle" id="brand-subtitle">Voiced & Animated Reader</span>
+        </div>
+      </div>
+
+    <!-- Center Mode Switcher -->
+    <div class="mode-switcher">
+      <button id="btn-mode-cinema" class="mode-btn active" title="Kinetic camera tracking with synchronized character TTS">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+          <path d="M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z"/>
+        </svg>
+        <span>Cinema Motion</span>
+      </button>
+      <button id="btn-mode-scroll" class="mode-btn" title="Continuous seamless webtoon scrolling">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+          <path d="M3 5v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2H5c-1.11 0-2 .9-2 2zm12 4c0 1.66-1.34 3-3 3s-3-1.34-3-3 1.34-3 3-3 3 1.34 3 3zm-9 8c0-2 4-3.1 6-3.1s6 1.1 6 3.1v1H6v-1z"/>
+        </svg>
+        <span>Seamless Scroll</span>
+      </button>
+      <button id="btn-mode-audiobook" class="mode-btn" title="AI Narrator & Audiobook Storytelling Mode">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor">
+          <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z"/>
+        </svg>
+        <span>AI Narrator</span>
+      </button>
+    </div>
+
+    <!-- Right Controls -->
+    <div class="nav-actions">
+      <!-- Series Selector -->
+      <div class="series-selector-wrapper">
+        <select id="series-select" aria-label="Select Series" class="custom-select series-select" title="Switch Manga Series"></select>
+      </div>
+
+      <!-- Chapter Selector -->
+      <div class="chapter-selector-wrapper">
+        <select id="chapter-select" aria-label="Select Chapter" class="custom-select"></select>
+      </div>
+
+      <!-- Chapter Actions Menu -->
+      <div class="chapter-actions-container">
+        <button id="btn-chapter-actions" class="action-btn btn-chapter-actions" title="Chapter Options & Resync">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="1"></circle>
+            <circle cx="19" cy="12" r="1"></circle>
+            <circle cx="5" cy="12" r="1"></circle>
+          </svg>
+          <span>Chapter</span>
+          <svg class="chevron-arrow" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </button>
+        <div id="chapter-actions-popover" class="chapter-actions-popover hidden">
+          <div class="popover-header">
+            <div class="chapter-actions-meta">
+              <span class="chapter-actions-title" id="chapter-actions-current-title">Chapter Actions</span>
+              <span class="chapter-actions-sub" id="chapter-actions-status">Downloaded ✓</span>
+            </div>
+          </div>
+          <div class="popover-body">
+            <button id="btn-action-resync-all" class="chapter-action-item" title="Re-download images, re-run OCR, and re-synthesize Kokoro audio">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              <div class="item-text">
+                <span class="item-title">Resync All</span>
+                <span class="item-desc">Fresh images, OCR timeline & Kokoro TTS</span>
+              </div>
+            </button>
+            <button id="btn-action-resync-images" class="chapter-action-item" title="Re-download pages from source without changing speech timeline">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              <div class="item-text">
+                <span class="item-title">Resync Images Only</span>
+                <span class="item-desc">Re-download all page images from source</span>
+              </div>
+            </button>
+            <button id="btn-action-resync-audio" class="chapter-action-item" title="Re-run RapidOCR and synthesize fresh Kokoro voice audio">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+              <div class="item-text">
+                <span class="item-title">Resync Timeline & Audio</span>
+                <span class="item-desc">Re-extract speech bubbles & voice lines</span>
+              </div>
+            </button>
+            <div class="chapter-actions-divider"></div>
+            <button id="btn-action-delete-chapter" class="chapter-action-item item-danger" title="Remove chapter pages, timeline, and audio from disk">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              <div class="item-text">
+                <span class="item-title">Remove Chapter</span>
+                <span class="item-desc">Delete pages, timeline & audio from disk</span>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cast Studio Button -->
+      <button id="btn-open-cast" class="action-btn" title="Character Voice Casting Studio">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+          <line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
+        <span>Cast Studio</span>
+      </button>
+
+      <!-- Fullscreen Toggle Button -->
+      <button id="btn-fullscreen" class="action-btn" title="Toggle Fullscreen (F)">
+        <svg id="icon-fullscreen-enter" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+        </svg>
+        <svg id="icon-fullscreen-exit" class="hidden" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M4 14h6m0 0v6m0-6L3 21m17-7h-6m0 0v6m0-6l7 7M4 10h6m0 0V4m0 6L3 3m17 7h-6m0 0V4m0 6l7-7"/>
+        </svg>
+      </button>
+
+      <!-- Profile & Settings Dropdown Menu -->
+      <div class="profile-dropdown-container">
+        <button id="btn-profile-settings" class="action-btn profile-btn" title="Global Settings & Themes">
+          <div class="profile-avatar-badge">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+          </div>
+          <span>Settings</span>
+          <svg class="chevron-arrow" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="6 9 12 15 18 9"/>
+          </svg>
+        </button>
+
+        <!-- Dropdown Popover -->
+        <div id="profile-popover" class="profile-popover hidden">
+          <div class="popover-header">
+            <div class="user-badge">
+              <img src="/static/assets/logo.png" alt="Logo" class="popover-avatar-img">
+              <div class="user-meta">
+                <div class="user-title">Motion Manga AI</div>
+                <div class="user-sub">Studio Settings & Themes</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="popover-body">
+            <!-- Theme Selection -->
+            <div class="popover-section">
+              <div class="popover-section-label">Color Themes</div>
+              <div class="theme-picker-grid">
+                <button class="theme-choice-btn active" data-theme="theme-midnight">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #13111c, #6366f1);"></span>
+                  <span>Midnight</span>
+                </button>
+                <button class="theme-choice-btn" data-theme="theme-cyberpunk">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #090d16, #06b6d4, #ec4899);"></span>
+                  <span>Cyberpunk</span>
+                </button>
+                <button class="theme-choice-btn" data-theme="theme-solar">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #231c15, #f59e0b);"></span>
+                  <span>Solar</span>
+                </button>
+                <button class="theme-choice-btn" data-theme="theme-amethyst">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #1a0f26, #a855f7);"></span>
+                  <span>Amethyst</span>
+                </button>
+                <button class="theme-choice-btn" data-theme="theme-emerald">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #0a1c14, #10b981);"></span>
+                  <span>Emerald</span>
+                </button>
+                <button class="theme-choice-btn" data-theme="theme-crimson">
+                  <span class="theme-swatch" style="background: linear-gradient(135deg, #1c090d, #ef4444);"></span>
+                  <span>Crimson</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Reading & Engine -->
+            <div class="popover-section">
+              <div class="popover-section-label">Reading & Voice Engine</div>
+              <div class="popover-field">
+                <label for="select-popover-direction">Reading Flow</label>
+                <select id="select-popover-direction" class="popover-input-select">
+                  <option value="rtl">Manga (Right-to-Left RTL)</option>
+                  <option value="ltr">Manhua/Manhwa (Left-to-Right LTR)</option>
+                </select>
+              </div>
+              <div class="popover-field">
+                <label>Voice Synthesis Engine</label>
+                <div class="engine-badge-active" id="kokoro-engine-badge">
+                  <span class="engine-pulse-dot" id="kokoro-pulse-dot"></span>
+                  <div class="engine-info">
+                    <span class="engine-name">Kokoro-82M ONNX</span>
+                    <span class="engine-tag" id="kokoro-engine-status-tag">Checking status...</span>
+                  </div>
+                  <button id="btn-trigger-kokoro-download" class="kokoro-action-btn hidden" title="Download Kokoro ONNX model weights (~350MB)">Download</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Toggles -->
+            <div class="popover-section">
+              <div class="popover-section-label">Audio & Effects</div>
+              <div class="popover-toggle-row">
+                <span>Sound FX (SFX)</span>
+                <input type="checkbox" id="checkbox-popover-sfx" class="styled-checkbox" checked>
+              </div>
+              <div class="popover-toggle-row">
+                <span>Background Music (BGM)</span>
+                <input type="checkbox" id="checkbox-popover-bgm" class="styled-checkbox">
+              </div>
+              <div class="popover-toggle-row">
+                <span>Confidence Heatmap</span>
+                <input type="checkbox" id="checkbox-popover-heatmap" class="styled-checkbox">
+              </div>
+              <button id="btn-open-mixer" class="popover-action-btn" title="Audio Sound Mixer & Levels">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+                  <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+                  <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+                </svg>
+                <span>Audio Mixer & Levels</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="popover-footer">
+            <button id="btn-open-crawler" class="popover-footer-btn" title="Sequential Chapter Crawler">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span>Crawler Queue</span>
+            </button>
+            <button id="btn-reprocess-active" class="popover-footer-btn" title="Rebuild OCR and Speech Timeline">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              <span>Rebuild Timeline</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Add Series Modal -->
+  <div id="modal-add-series" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Add Manga / Manhwa / Manhua</h2>
+          <p>Paste any series URL to scrape chapter indexes and add it to your library.</p>
+        </div>
+        <button id="btn-close-add-series" class="modal-close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="add-series-input-wrapper">
+          <input type="url" id="input-series-url" placeholder="https://mangafreak.me/Manga/..." class="custom-input" />
+        </div>
+        <div id="add-series-error" class="input-error-msg hidden"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-save-series" class="btn-primary">Add to Library</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Series Resync Modal -->
+  <div id="modal-series-resync" class="modal-backdrop">
+    <div class="modal-card resync-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Resync Series Assets</h2>
+          <p id="series-resync-modal-desc">Re-download images, re-extract OCR dialogue, and re-synthesize Kokoro neural speech across chapters.</p>
+        </div>
+        <button id="btn-close-series-resync" class="modal-close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="resync-options-group">
+          <label class="resync-checkbox-label">
+            <input type="checkbox" id="check-resync-images" class="styled-checkbox" checked />
+            <div class="checkbox-text">
+              <span class="label-title">Resync Page Images</span>
+              <span class="label-desc">Re-download high-resolution pages from source web</span>
+            </div>
+          </label>
+          <label class="resync-checkbox-label">
+            <input type="checkbox" id="check-resync-timeline" class="styled-checkbox" checked />
+            <div class="checkbox-text">
+              <span class="label-title">Resync OCR Timeline</span>
+              <span class="label-desc">Re-scan speech bubbles with RapidOCR & AI Review</span>
+            </div>
+          </label>
+          <label class="resync-checkbox-label">
+            <input type="checkbox" id="check-resync-audio" class="styled-checkbox" checked />
+            <div class="checkbox-text">
+              <span class="label-title">Resync Kokoro-82M Neural Audio</span>
+              <span class="label-desc">Re-synthesize fresh voice acting lines with Kokoro ONNX</span>
+            </div>
+          </label>
+          <label class="resync-checkbox-label">
+            <input type="checkbox" id="check-resync-catalog" class="styled-checkbox" checked />
+            <div class="checkbox-text">
+              <span class="label-title">Refresh Chapter Catalog</span>
+              <span class="label-desc">Check for newly released chapters from the publisher</span>
+            </div>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-series-resync" class="btn-audition">Cancel</button>
+        <button id="btn-confirm-series-resync" class="btn-primary">Start Series Resync</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chapter Delete Confirmation Modal -->
+  <div id="modal-chapter-delete" class="modal-backdrop">
+    <div class="modal-card delete-confirm-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2 style="color: #ef4444;">Remove Chapter</h2>
+          <p id="delete-chapter-modal-desc">Are you sure you want to remove this chapter from disk?</p>
+        </div>
+        <button id="btn-close-chapter-delete" class="modal-close-btn">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="delete-warning-text">This will permanently delete downloaded page images, OCR speech bubble data, and associated Kokoro neural audio files for this chapter. You can re-download it anytime.</p>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-chapter-delete" class="btn-audition">Cancel</button>
+        <button id="btn-confirm-chapter-delete" class="btn-danger">Delete Chapter</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Select & Download Chapters Modal -->
+  <div id="modal-chapter-download" class="modal-backdrop">
+    <div class="modal-card chapter-download-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Select Chapters to Download</h2>
+          <p id="chapter-download-modal-series-title">Choose which chapters to download with offline Kokoro-82M TTS.</p>
+        </div>
+        <button id="btn-close-chapter-download" class="modal-close-btn" title="Close modal">&times;</button>
+      </div>
+
+      <div class="modal-body chapter-download-body">
+        <!-- Search & Filter Controls -->
+        <div class="chapter-dl-toolbar">
+          <div class="chapter-dl-search-box">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" class="search-icon">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="text" id="chapter-dl-search-input" class="chapter-dl-search-input" placeholder="Search chapters (e.g. 1, 10, 1a)..." />
+            <button id="btn-chapter-dl-clear-search" class="chapter-dl-clear-btn hidden" title="Clear search">&times;</button>
+          </div>
+
+          <div class="chapter-dl-filter-tabs">
+            <button class="filter-tab active" data-filter="all" id="tab-dl-filter-all">
+              <span>All</span>
+              <span class="tab-badge" id="badge-dl-count-all">0</span>
+            </button>
+            <button class="filter-tab" data-filter="undownloaded" id="tab-dl-filter-undownloaded">
+              <span>Not Downloaded</span>
+              <span class="tab-badge badge-pending" id="badge-dl-count-undownloaded">0</span>
+            </button>
+            <button class="filter-tab" data-filter="downloaded" id="tab-dl-filter-downloaded">
+              <span>Downloaded</span>
+              <span class="tab-badge badge-done" id="badge-dl-count-downloaded">0</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick Multi-Select Action Bar -->
+        <div class="chapter-dl-quick-actions">
+          <div class="quick-select-btns">
+            <button id="btn-dl-select-all" class="btn-quick-chip" title="Select all filtered chapters">Select All</button>
+            <button id="btn-dl-select-undownloaded" class="btn-quick-chip" title="Select only un-downloaded chapters">Select Un-downloaded</button>
+            <button id="btn-dl-select-next5" class="btn-quick-chip" title="Select next 5 un-downloaded chapters">+ Next 5</button>
+            <button id="btn-dl-select-next10" class="btn-quick-chip" title="Select next 10 un-downloaded chapters">+ Next 10</button>
+            <button id="btn-dl-clear-selection" class="btn-quick-chip chip-subtle" title="Deselect all">Clear</button>
+          </div>
+          <div class="selection-counter-badge">
+            <span id="chapter-dl-selected-count">0</span> chapters selected
+          </div>
+        </div>
+
+        <!-- Scrollable Chapter Selection List -->
+        <div class="chapter-dl-list-container">
+          <div id="chapter-dl-list" class="chapter-dl-list">
+            <!-- Dynamically populated with chapter rows -->
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer chapter-dl-footer">
+        <div class="chapter-dl-footer-summary" id="chapter-dl-footer-summary">
+          <span>0 of 0 selected</span>
+        </div>
+        <div class="chapter-dl-footer-actions">
+          <button id="btn-cancel-chapter-download" class="btn-audition">Cancel</button>
+          <button id="btn-confirm-chapter-download" class="btn-primary" disabled>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+            <span id="btn-confirm-dl-label">Download Selected (0)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-Reader Dialogue Bubble Editor Modal -->
+  <div id="modal-bubble-editor" class="modal-backdrop">
+    <div class="modal-card bubble-editor-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Edit Dialogue Bubble</h2>
+          <p>Modify OCR text, reassign character voice, or change emotional delivery.</p>
+        </div>
+        <button id="btn-close-bubble-editor" class="modal-close-btn" title="Close editor">&times;</button>
+      </div>
+      <div class="modal-body bubble-editor-body">
+        <div class="bubble-editor-meta-row">
+          <span class="bubble-tag-id" id="bubble-edit-id-tag">Bubble #1</span>
+          <span class="bubble-tag-page" id="bubble-edit-page-tag">Page 1</span>
+          <span class="bubble-tag-order" id="bubble-edit-order-tag">Order 1</span>
+        </div>
+
+        <div class="form-group">
+          <label for="bubble-edit-text" class="input-label">Dialogue / Bubble Text</label>
+          <textarea id="bubble-edit-text" class="bubble-textarea" rows="3" placeholder="Enter dialogue text..."></textarea>
+        </div>
+
+        <div class="form-row-2col">
+          <div class="form-group">
+            <label for="bubble-edit-speaker" class="input-label">Speaker (Character)</label>
+            <select id="bubble-edit-speaker" class="bubble-select">
+              <option value="Narrator">Narrator</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="bubble-edit-emotion" class="input-label">Emotion / Azure Style</label>
+            <select id="bubble-edit-emotion" class="bubble-select">
+              <option value="neutral">Neutral</option>
+              <option value="excited">Excited</option>
+              <option value="angry">Angry</option>
+              <option value="terrified">Terrified</option>
+              <option value="whisper">Whisper</option>
+              <option value="shouting">Shouting</option>
+              <option value="solemn">Solemn</option>
+              <option value="cheerful">Cheerful</option>
+              <option value="sad">Sad</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="bubble-editor-checkbox-row">
+          <label class="custom-checkbox-wrap">
+            <input type="checkbox" id="bubble-edit-resynth" checked />
+            <span class="checkbox-custom"></span>
+            <span class="checkbox-label">Re-synthesize speech audio immediately with active neural voice</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer bubble-editor-footer">
+        <button id="btn-delete-bubble" class="btn-danger-subtle" title="Remove false OCR bubble">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          <span>Delete Bubble</span>
+        </button>
+        <div class="footer-actions-right">
+          <button id="btn-cancel-bubble-edit" class="btn-audition">Cancel</button>
+          <button id="btn-save-bubble-edit" class="btn-primary">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+            <span id="btn-save-bubble-label">Save & Voice</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local Comic Archive & Directory Import Modal -->
+  <div id="modal-local-import" class="modal-backdrop">
+    <div class="modal-card local-import-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Import Local Comic / Manga</h2>
+          <p>Import .cbz or .zip chapter archives or local folders directly into your library.</p>
+        </div>
+        <button id="btn-close-local-import" class="modal-close-btn" title="Close import modal">&times;</button>
+      </div>
+
+      <div class="modal-body local-import-body">
+        <!-- Tab selector -->
+        <div class="import-tab-nav">
+          <button class="import-tab-btn active" id="tab-import-cbz" data-target="panel-import-cbz">Upload .CBZ / .ZIP</button>
+          <button class="import-tab-btn" id="tab-import-folder" data-target="panel-import-folder">Import Folder Path</button>
+        </div>
+
+        <!-- Panel 1: Archive Upload -->
+        <div id="panel-import-cbz" class="import-tab-panel active">
+          <!-- Dropzone -->
+          <div class="archive-dropzone" id="cbz-dropzone">
+            <input type="file" id="cbz-file-input" accept=".cbz,.zip" class="hidden-file-input" />
+            <div class="dropzone-inner">
+              <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" class="dropzone-icon">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <p class="dropzone-title">Drag & drop your <strong>.cbz</strong> or <strong>.zip</strong> archive here</p>
+              <p class="dropzone-subtitle">or click anywhere to browse from your computer</p>
+              <span class="selected-file-badge hidden" id="cbz-selected-file-badge">No file chosen</span>
+            </div>
+          </div>
+
+          <div class="form-row-2col">
+            <div class="form-group">
+              <label for="import-series-target" class="input-label">Target Series</label>
+              <select id="import-series-target" class="bubble-select">
+                <option value="__NEW__">+ Create New Series</option>
+              </select>
+            </div>
+            <div class="form-group" id="group-new-series-title">
+              <label for="import-new-series-name" class="input-label">Series Title</label>
+              <input type="text" id="import-new-series-name" class="hero-input" placeholder="e.g. Solo Leveling" />
+            </div>
+          </div>
+
+          <div class="form-row-2col">
+            <div class="form-group">
+              <label for="import-chapter-title-input" class="input-label">Chapter Title</label>
+              <input type="text" id="import-chapter-title-input" class="hero-input" placeholder="e.g. Chapter 1 or Prologue" />
+            </div>
+            <div class="form-group">
+              <label for="import-reading-direction-select" class="input-label">Reading Direction</label>
+              <select id="import-reading-direction-select" class="bubble-select">
+                <option value="rtl">Right-to-Left (Manga)</option>
+                <option value="ltr">Left-to-Right (Manhua / Manhwa / Webtoon)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="bubble-editor-checkbox-row">
+            <label class="custom-checkbox-wrap">
+              <input type="checkbox" id="import-process-speech-cb" />
+              <span class="checkbox-custom"></span>
+              <span class="checkbox-label">Run RapidOCR & generate Kokoro neural speech immediately</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Panel 2: Folder Path Import -->
+        <div id="panel-import-folder" class="import-tab-panel hidden">
+          <div class="form-group">
+            <label for="import-folder-path-input" class="input-label">Local Image Folder Path (Absolute)</label>
+            <input type="text" id="import-folder-path-input" class="hero-input" placeholder="e.g. D:\Comics\Manga_Ch1" />
+            <p class="field-hint">Points directly to a folder containing .jpg, .png, or .webp image pages.</p>
+          </div>
+
+          <div class="form-row-2col">
+            <div class="form-group">
+              <label for="import-folder-series-target" class="input-label">Target Series</label>
+              <select id="import-folder-series-target" class="bubble-select">
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="import-folder-chapter-title" class="input-label">Chapter Title</label>
+              <input type="text" id="import-folder-chapter-title" class="hero-input" placeholder="e.g. Chapter 2" />
+            </div>
+          </div>
+        </div>
+
+        <div id="import-status-msg" class="import-status-msg hidden"></div>
+      </div>
+
+      <div class="modal-footer local-import-footer">
+        <button id="btn-cancel-local-import" class="btn-audition">Cancel</button>
+        <button id="btn-submit-local-import" class="btn-primary">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span id="btn-submit-local-import-label">Import Comic</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Viewport Container -->
+  <main class="main-viewport">
+
+    <!-- Cinema Motion View (Animated & Voiced) -->
+    <section id="cinema-view" class="cinema-view active-view">
+      <div id="motion-stage-container" class="motion-stage-container">
+        
+        <!-- Ambient Background Glow & Vignette -->
+        <div class="ambient-backdrop"></div>
+        <canvas id="particles-canvas" class="particles-canvas"></canvas>
+
+        <!-- Kinetic Camera Viewport -->
+        <div id="camera-rig" class="camera-rig">
+          <div id="manga-page-layer" class="manga-page-layer">
+            <img id="cinema-manga-img" class="cinema-manga-img" src="" alt="Manga Panel" />
+            <!-- Dynamic Speech Bubble Overlay Layer -->
+            <div id="bubbles-overlay" class="bubbles-overlay"></div>
+            <!-- Dynamic Focus Blur (Rack Focus) Overlay -->
+            <div id="rack-focus-overlay" class="rack-focus-overlay"></div>
+            <!-- OCR Confidence Heatmap Debug Overlay -->
+            <div id="heatmap-overlay" class="heatmap-overlay hidden"></div>
+          </div>
+        </div>
+
+        <!-- Speaker Dialogue Badge & Subtitle Bar -->
+        <div class="speaker-overlay-hud">
+          <div class="speaker-badge-card" id="speaker-card">
+            <div class="speaker-avatar" id="speaker-avatar">AI</div>
+            <div class="speaker-meta">
+              <span class="speaker-name" id="speaker-name">Narrator</span>
+              <span class="speaker-role" id="speaker-role">Storyteller</span>
+            </div>
+            <!-- Audio Waves Equalizer Animation -->
+            <div class="voice-equalizer" id="equalizer">
+              <span class="bar"></span>
+              <span class="bar"></span>
+              <span class="bar"></span>
+              <span class="bar"></span>
+            </div>
+          </div>
+          <div class="subtitles-container">
+            <p id="dialogue-subtitle-text" class="subtitles-text">
+              Press Play to begin chapter playback, or click any panel.
+            </p>
+            <button id="btn-edit-active-dialogue" class="btn-subtitle-edit" title="Edit Dialogue & Re-voice (Hotkey: E)" aria-label="Edit Dialogue">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Cinema Floating Playback Controls -->
+        <div class="playback-hud">
+          <div class="hud-progress-wrapper">
+            <div class="timeline-slider-track" id="timeline-track">
+              <div class="timeline-slider-fill" id="timeline-fill"></div>
+              <div id="timeline-markers-container" class="timeline-markers"></div>
+            </div>
+            <span class="time-label" id="time-counter">Panel 1 / 14</span>
+          </div>
+
+          <div class="hud-buttons">
+            <button id="btn-prev-panel" class="hud-btn" title="Previous Dialogue (Left Arrow)">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+            </button>
+            <button id="btn-play-pause" class="hud-btn play-btn" title="Play / Pause (Spacebar)">
+              <svg id="icon-play" viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <svg id="icon-pause" class="hidden" viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            </button>
+            <button id="btn-next-panel" class="hud-btn" title="Next Dialogue (Right Arrow)">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+            </button>
+            <div class="hud-divider"></div>
+            <button id="btn-toggle-motion" class="hud-btn toggle-active" title="Toggle 2.5D Camera Drift & Panel Zoom">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="7"/>
+                <polyline points="12 9 12 12 13.5 13.5"/>
+                <path d="M16.51 17.35l-.35 3.83a2 2 0 0 1-2 1.82H9.83a2 2 0 0 1-2-1.82l-.35-3.83m.01-10.7l.35-3.83A2 2 0 0 1 9.83 1h4.35a2 2 0 0 1 2 1.82l.35 3.83"/>
+              </svg>
+              <span>Motion FX</span>
+            </button>
+            <button id="btn-toggle-focus" class="hud-btn" title="Toggle Dynamic Focus Blur (Rack Focus)">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="9"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+              <span>Rack Focus</span>
+            </button>
+            <button id="btn-toggle-heatmap" class="hud-btn" title="Toggle OCR Confidence Heatmap (Debug)">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2"/>
+                <circle cx="8.5" cy="8.5" r="1.5"/>
+                <polyline points="21 15 16 10 5 21"/>
+              </svg>
+              <span>Heatmap</span>
+            </button>
+            <button id="btn-mute" class="hud-btn" title="Mute/Unmute Speech">
+              <svg id="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+            </button>
+            <select id="playback-speed-select" class="hud-speed-select" title="Speech Speed">
+              <option value="0.85">0.85x</option>
+              <option value="1.0" selected>1.0x</option>
+              <option value="1.25">1.25x</option>
+              <option value="1.5">1.5x</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Seamless Scroll View (Infinite Webtoon) -->
+    <section id="scroll-view" class="scroll-view">
+      <div class="scroll-container" id="scroll-pages-container">
+        <!-- Manga Pages dynamically injected -->
+      </div>
+
+      <!-- Floating Scroll Mode Audio Mini-Player -->
+      <div id="scroll-audio-hud" class="scroll-audio-hud hidden">
+        <div class="scroll-hud-speaker" id="scroll-hud-avatar">AI</div>
+        <div class="scroll-hud-info">
+          <span class="scroll-hud-name" id="scroll-hud-name">Narrator</span>
+          <span class="scroll-hud-text" id="scroll-hud-text">"Click any highlighted speech bubble to listen."</span>
+        </div>
+        <button id="btn-scroll-replay" class="hud-btn" title="Replay Line">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+            <path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/>
+          </svg>
+        </button>
+        <button id="btn-close-scroll-hud" class="hud-btn" title="Dismiss HUD">&times;</button>
+      </div>
+    </section>
+
+  </main>
+  </div> <!-- /#page-reader -->
+
+  <!-- Audio Mixer Modal -->
+  <div id="modal-mixer" class="modal-backdrop">
+    <div class="modal-card mixer-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Sound & Audio Mixer</h2>
+          <p>Balance volume levels between character dialogue, ambient music, and sound effects.</p>
+        </div>
+        <button id="btn-close-mixer" class="modal-close-btn">&times;</button>
+      </div>
+
+      <div class="modal-body mixer-body">
+        <!-- Master Volume -->
+        <div class="mixer-row">
+          <div class="mixer-label-group">
+            <span class="mixer-label">Master Volume</span>
+            <span class="mixer-val" id="val-vol-master">100%</span>
+          </div>
+          <input type="range" id="slider-vol-master" min="0" max="100" value="100" class="mixer-slider" />
+        </div>
+
+        <!-- Voice Volume -->
+        <div class="mixer-row">
+          <div class="mixer-label-group">
+            <span class="mixer-label">Character Voices</span>
+            <span class="mixer-val" id="val-vol-dialogue">100%</span>
+          </div>
+          <input type="range" id="slider-vol-dialogue" min="0" max="100" value="100" class="mixer-slider" />
+        </div>
+
+        <!-- Ambient BGM Volume -->
+        <div class="mixer-row">
+          <div class="mixer-label-group">
+            <span class="mixer-label">Ambient Fantasy BGM</span>
+            <span class="mixer-val" id="val-vol-bgm">25%</span>
+          </div>
+          <input type="range" id="slider-vol-bgm" min="0" max="100" value="25" class="mixer-slider" />
+        </div>
+
+        <!-- Scene Ambience Volume -->
+        <div class="mixer-row">
+          <div class="mixer-label-group">
+            <span class="mixer-label">Scene Ambience (Choir / Drums / Echoes)</span>
+            <span class="mixer-val" id="val-vol-ambience">18%</span>
+          </div>
+          <input type="range" id="slider-vol-ambience" min="0" max="100" value="18" class="mixer-slider" />
+        </div>
+
+        <!-- Combat & Action SFX Volume -->
+        <div class="mixer-row">
+          <div class="mixer-label-group">
+            <span class="mixer-label">Combat & Scene SFX</span>
+            <span class="mixer-val" id="val-vol-sfx">70%</span>
+          </div>
+          <input type="range" id="slider-vol-sfx" min="0" max="100" value="70" class="mixer-slider" />
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-test-sfx" class="btn-audition" style="margin-right: auto;">Test Combat SFX</button>
+        <button id="btn-done-mixer" class="btn-primary">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Character Cast Studio Modal -->
+  <div id="modal-cast" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title-group">
+          <h2>Character Voice Studio</h2>
+          <p>Assign persistent neural voice identities to each character across all chapters.</p>
+        </div>
+        <button id="btn-close-cast" class="modal-close-btn">&times;</button>
+      </div>
+
+      <div class="modal-body" id="cast-cards-list">
+        <!-- Dynamically generated character cards -->
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-save-cast" class="btn-primary">Save Voice Cast</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sequential Chapter Crawler Drawer -->
+  <div id="drawer-crawler" class="drawer-backdrop">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <div class="drawer-title-group">
+          <h2>Sequential Manga Crawler</h2>
+          <p>Pick & download chapters sequentially with background caching.</p>
+        </div>
+        <button id="btn-close-crawler" class="modal-close-btn">&times;</button>
+      </div>
+
+      <div class="crawler-status-box">
+        <div class="crawler-status-row">
+          <span class="status-title">Queue Status:</span>
+          <span id="crawler-status-pill" class="status-pill idle">IDLE</span>
+        </div>
+        <div class="crawler-progress-bar">
+          <div id="crawler-progress-fill" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div class="crawler-action-row">
+          <button id="btn-start-sequential" class="btn-success">Start Sequential Crawl</button>
+          <button id="btn-stop-sequential" class="btn-danger" disabled>Stop</button>
+        </div>
+      </div>
+
+      <div class="drawer-chapters-list" id="crawler-chapters-list">
+        <!-- List of all 178 chapters -->
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       DUAL DOWNLOAD & KOKORO TTS REAL-TIME PROGRESS WIDGET
+       ========================================================================= -->
+  <div id="download-progress-widget" class="download-progress-widget hidden">
+    <div class="progress-widget-header">
+      <div class="progress-title-row">
+        <div class="progress-icon-badge">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" class="progress-spin-icon">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+        </div>
+        <div class="progress-header-info">
+          <div class="progress-series-title" id="progress-series-title">Downloading Chapter</div>
+          <div class="progress-status-msg" id="progress-status-msg">Initializing background download...</div>
+        </div>
+      </div>
+      <div class="progress-header-actions">
+        <button id="btn-progress-minimize" class="progress-btn-action" title="Minimize to floating pill">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button id="btn-progress-close" class="progress-btn-action" title="Close widget">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="progress-widget-body">
+      <!-- 1. Page Images Download Progress -->
+      <div class="progress-track-section">
+        <div class="progress-meta-row">
+          <div class="progress-label-wrap">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <polyline points="21 15 16 10 5 21"/>
+            </svg>
+            <span class="progress-label">Pages Download</span>
+          </div>
+          <div class="progress-stats-group">
+            <span class="progress-count" id="progress-pages-count">0 / 0</span>
+            <span class="progress-pct" id="progress-pages-pct">0%</span>
+          </div>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill fill-pages" id="progress-pages-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 2. Kokoro TTS Speech Synthesis Progress -->
+      <div class="progress-track-section">
+        <div class="progress-meta-row">
+          <div class="progress-label-wrap">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="23"/>
+              <line x1="8" y1="23" x2="16" y2="23"/>
+            </svg>
+            <span class="progress-label">Kokoro-82M TTS Synthesis</span>
+          </div>
+          <div class="progress-stats-group">
+            <span class="progress-count" id="progress-tts-count">0 / 0</span>
+            <span class="progress-pct" id="progress-tts-pct">0%</span>
+          </div>
+        </div>
+        <div class="progress-bar-bg">
+          <div class="progress-bar-fill fill-tts" id="progress-tts-fill" style="width: 0%"></div>
+        </div>
+        <!-- Live Active Speaker & Line Preview -->
+        <div class="progress-tts-live" id="progress-tts-live">
+          <span class="tts-speaker-tag" id="progress-tts-speaker">Kokoro ONNX</span>
+          <span class="tts-snippet-text" id="progress-tts-text">Preparing neural voices...</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimized Floating Progress Pill -->
+  <button id="download-progress-pill" class="download-progress-pill hidden" title="Click to expand progress widget">
+    <span class="pill-pulse-dot"></span>
+    <span class="pill-label">Downloading & Voicing</span>
+    <span class="pill-stats" id="pill-progress-stats">0%</span>
+  </button>
+
+  <!-- Floating Toast Notifications Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Hidden Audio Player for Speech Synthesis -->
+  <audio id="tts-audio-player" class="hidden" preload="auto"></audio>
+
+  <!-- Audio & Visual Effects Scripts -->
+  <script src="/static/audio_manager.js?v=1.1"></script>
+  <script src="/static/parallax_vfx.js?v=1.1"></script>
+  <script src="/static/progress_manager.js?v=1.0"></script>
+  <script src="/static/dashboard.js?v=2.0"></script>
+  <script src="/static/app.js?v=2.0"></script>
+</body>
+</html>
