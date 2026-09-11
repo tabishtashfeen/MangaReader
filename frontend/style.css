@@ -166,7 +166,7 @@ body {
 }
 
 .brand-title {
-  font-family: 'Cinzel', serif;
+  font-family: inherit; font-weight: 800;
   font-size: 0.95rem;
   font-weight: 700;
   letter-spacing: 0.5px;
@@ -1082,7 +1082,11 @@ body {
   border-radius: var(--radius-sm);
   font-weight: 600;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  white-space: nowrap;
+}
+.btn-primary:active {
+  transform: scale(0.98);
 }
 
 /* Crawler Drawer */
@@ -1509,7 +1513,7 @@ body {
 .mode-audiobook .subtitles-text {
   font-size: 1.25rem;
   line-height: 1.7;
-  font-family: 'Cinzel', serif;
+  font-family: inherit; font-weight: 800;
   letter-spacing: 0.02em;
 }
 
@@ -2336,8 +2340,7 @@ body {
   background: linear-gradient(135deg, rgba(30, 41, 59, 0.7), rgba(15, 23, 42, 0.9));
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  padding: 40px 36px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  padding: 64px 36px 40px 36px;
   overflow: hidden;
 }
 
@@ -2367,7 +2370,7 @@ body {
 }
 
 .hero-title {
-  font-family: 'Cinzel', serif;
+  font-family: inherit; font-weight: 800;
   font-size: 2.2rem;
   font-weight: 800;
   letter-spacing: 1px;
@@ -2436,7 +2439,7 @@ body {
 }
 
 .library-heading {
-  font-family: 'Cinzel', serif;
+  font-family: inherit; font-weight: 800;
   font-size: 1.5rem;
   font-weight: 700;
   color: #fff;
@@ -2461,17 +2464,17 @@ body {
 .series-library-card {
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   position: relative;
 }
 
 .series-library-card:hover {
-  transform: translateY(-6px);
+  transform: translateY(-2px);
   border-color: rgba(59, 130, 246, 0.6);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6), 0 0 24px rgba(59, 130, 246, 0.2);
 }
@@ -2752,7 +2755,7 @@ body {
 
 .cover-initials {
   font-size: 2.8rem;
-  font-family: 'Cinzel', serif;
+  font-family: inherit; font-weight: 800;
   font-weight: 700;
   color: rgba(255, 255, 255, 0.25);
   letter-spacing: 0.1em;
@@ -4431,6 +4434,9 @@ body {
   background: rgba(59, 130, 246, 0.2);
   border-color: rgba(59, 130, 246, 0.5);
   transform: translateY(-1px);
+}
+.btn-hero-import:active {
+  transform: translateY(0) scale(0.98);
 }
 
 .local-import-card {
