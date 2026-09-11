@@ -23,6 +23,14 @@
    - [3.10 Series-Level Asset Resynchronization](#310-series-level-asset-resynchronization)
    - [3.11 In-Reader Dialogue & Bubble Editing (Manual OCR & Voice Overrides)](#311-in-reader-dialogue--bubble-editing-manual-ocr--voice-overrides)
    - [3.12 Local Comic & Chapter Import (.CBZ, .ZIP & Directory)](#312-local-comic--chapter-import-cbz-zip--directory)
+   - [3.13 Manga Understanding Engine (Phase 1 V2 Architecture)](#313-manga-understanding-engine-phase-1-v2-architecture)
+   - [3.14 Dialogue Intelligence Engine (Phase 2 V2 Architecture)](#314-dialogue-intelligence-engine-phase-2-v2-architecture)
+   - [3.15 Voice Intelligence Engine (Phase 3 V2 Architecture)](#315-voice-intelligence-engine-phase-3-v2-architecture)
+   - [3.16 Cinematic Intelligence Engine (Phase 4 V2 Architecture)](#316-cinematic-intelligence-engine-phase-4-v2-architecture)
+   - [3.17 Audio Director & Multi-Channel Mixing Engine (Phase 5 V2 Architecture)](#317-audio-director--multi-channel-mixing-engine-phase-5-v2-architecture)
+   - [3.18 F5-TTS Voice Cloning Subsystem (Phase 6 V2 Architecture)](#318-f5-tts-voice-cloning-subsystem-phase-6-v2-architecture)
+   - [3.19 AI Narrator Mode Engine (Phase 6 V2 Architecture)](#319-ai-narrator-mode-engine-phase-6-v2-architecture)
+   - [3.20 Personalized Reading Experience (Phase 6 V2 Architecture)](#320-personalized-reading-experience-phase-6-v2-architecture)
 4. [Backend Component Deep Dive](#4-backend-component-deep-dive)
 5. [Frontend Component Deep Dive](#5-frontend-component-deep-dive)
 6. [Data Storage & JSON Schemas](#6-data-storage--json-schemas)
@@ -40,10 +48,18 @@
 ### Key Capabilities:
 - **On-Device OCR & Bubble Clustering:** Scans manga pages with `RapidOCR` (ONNX Runtime, `use_cls=True`), grouping words into coherent speech bubbles and identifying text orientation (horizontal vs. vertical columnar CJK/Latin).
 - **Direction-Aware Dialogue Flow:** Reads Japanese Manga (Right-to-Left, Top-to-Bottom) and Korean/Chinese Manhwa/Manhua (Left-to-Right, Top-to-Bottom).
+- **Dialogue Intelligence & Flow Graph (Phase 2):** Reconstructs multi-bubble dialogue sequences into coherent phrases, executes OCR cleanup with Azure OpenAI prompt standards and offline heuristic repair, builds DAG bubble flow graphs, and identifies speakers with confidence scores.
+- **Voice Intelligence & Director AI (Phase 3):** Evaluates dialogue across 7 canonical emotions (`anger`, `fear`, `shock`, `joy`, `sadness`, `determination`, `neutral`) with continuous intensity scoring ($0.0 - 1.0$), dynamic prosody pacing matching emotional markers, and Kokoro Voice Director styles (`Angry`, `Sad`, `Cheerful`, `Whispering`, `Shouting`, `Narration`) powered by raw waveform DSP.
+- **Cinematic Intelligence & Camera Directing (Phase 4):** Scene classification across 6 canonical scenes (`battle`, `forest`, `dungeon`, `church`, `royal_hall`, `slice_of_life`), Director AI generating cinematographic cuts (`fast_zoom`, `slow_pan`, `dramatic_dolly`, `whip_pan`, `establishing`), dynamic focus aperture blur, and strictly choreographed voice-synchronized camera playback (`Move Camera -> Dynamic Settle -> Speak`).
+- **Adaptive Audio Director & 5-Channel Mixing Engine (Phase 5):** 5 discrete Web Audio bus channels (`Master`, `Voice`, `BGM`, `Ambience`, `Combat SFX`), intelligent dynamic ducking attenuating BGM/Ambience during character speech, and procedural scene ambience (Cathedral Choir, Whispering Canopy & FM Birds, Cavern Echoes & Droplets, War Drums, Chamber Strings, Acoustic Warmth).
+- **F5-TTS Voice Cloning Engine (Phase 6):** Hybrid zero-shot voice cloning adapter supporting custom audio reference clips (3–15s), reference transcripts, fine-grained pitch/speed offsets, and seamless neural fallback to conditioned Kokoro-82M / Edge-TTS with dedicated studio modal UI (`#modal-voice-clone`).
+- **AI Narrator Mode Engine (Phase 6):** Dynamic narrative expansion transforming isolated comic dialogue into rich, third-person cinematic prose (e.g. `Edvan: "Leave immediately."` $\rightarrow$ *"Lord Edvan's voice echoed through the hall. 'Leave immediately.'"*), with 3 reader modes (`off`, `subtitles_only`, `full_audio`) and dual-voice audiobook synthesis.
+- **Personalized Reading Experience (Phase 6):** Centralized preferences engine persisting user-tailored reading speed ($0.5\times - 2.5\times$), camera zoom scale ($1.0\times - 3.0\times$), favorite characters with interactive golden star badges (`⭐`), and audio levels in `data/settings.json`.
 - **Local Neural Speech Synthesis:** Integrates **Kokoro-82M ONNX** for offline neural voices, with an automatic fallback pipeline to Microsoft **Edge-TTS**.
-- **Context-Aware Speaker Attribution & Emotion Detection:** Assigns dialogue to persistent character voice profiles (e.g., Protagonist, Heroine, Rival, Narrator, Priest, Lord Edvan) with emotion-guided prosody and Azure SSML expressions.
+- **Context-Aware Speaker Attribution & Voice Profiles:** Assigns dialogue to persistent character voice profiles (`voice_model`, `pitch_shift`, `speed`, `confidence`) with dynamic prosody and Azure SSML expressions.
 - **2.5D Kinetic Camera Engine:** Automatically generates camera pan and zoom trajectories targeting active speech bubbles with subtle Ken Burns drift, screen shake on impact, and dynamic rack focus.
 - **Procedural Soundscape & Audio Mixer:** Generates real-time ambient fantasy background music (BGM) via the Web Audio API with automatic ducking during spoken lines, accompanied by a dedicated combat and scene sound effects (SFX) suite.
+
 
 ---
 
@@ -58,11 +74,21 @@ graph TD
     subgraph Server_Internal["FastAPI Backend Services"]
         Router["main.py (Route Handler)"]
         Scraper["scraper.py (MangaFreak Downloader)"]
-        SpeechEng["speech_engine.py (OCR & Timeline Orchestrator)"]
+        SpeechEng["speech_engine.py (Timeline Orchestrator)"]
+        LayoutEng["layout_engine.py (OpenCV & YOLO Layout)"]
+        ReadingOrderEng["reading_order_engine.py (RTL Manga & Webtoon)"]
+        OCREng["ocr_engine.py (PaddleOCR & RapidOCR Fallback)"]
+        DialogueEng["dialogue_engine.py (Reconstruction & Bubble Graph)"]
         VoiceReg["voice_registry.py (Voice Profiles & SSML)"]
+        VoiceDir["voice_director.py (Prosody & Director Styles)"]
         KokoroEng["kokoro_engine.py (Kokoro-82M ONNX)"]
         Cleaner["ocr_cleaner.py & ai_reviewer.py (Text Normalization)"]
         MotionEng["motion_engine.py (Camera Keyframes)"]
+        CinematicEng["cinematic_engine.py (Scene Classifier & Director AI)"]
+        AudioDirector["audio_director.py (Ambience & 5-Channel Mixer)"]
+        VoiceCloner["voice_cloner.py (F5-TTS & Fallback Cloning)"]
+        NarratorEng["narrator_engine.py (AI Contextual Prose & Synthesis)"]
+        PrefsMgr["preferences.py (User Reading Preferences)"]
     end
 
     subgraph Data_Storage["Data Directory (data/)"]
@@ -70,6 +96,7 @@ graph TD
         Settings["settings.json"]
         SeriesDir["series/{slug}/"]
         ModelsDir["models/kokoro/"]
+        CloneDir["voice_clones/"]
     end
 
     subgraph Client_Frontend["Frontend (frontend/)"]
@@ -82,10 +109,19 @@ graph TD
 
     Router --> Scraper
     Router --> SpeechEng
+    Router --> VoiceCloner
+    Router --> NarratorEng
+    Router --> PrefsMgr
+    SpeechEng --> LayoutEng
+    SpeechEng --> ReadingOrderEng
+    SpeechEng --> OCREng
     SpeechEng --> Cleaner
     SpeechEng --> VoiceReg
+    SpeechEng --> VoiceDir
+    SpeechEng --> CinematicEng
     SpeechEng --> MotionEng
-    VoiceReg --> KokoroEng
+    VoiceReg --> VoiceDir
+    VoiceDir --> KokoroEng
     VoiceReg --> EdgeTTS["Edge-TTS (Fallback)"]
     Router --> Data_Storage
     User <--> Client_Frontend
@@ -166,12 +202,22 @@ graph TD
 8. **Normalized Coordinate Framing:** Converts pixel coordinates into normalized $[x, y, w, h]$ `bbox` (dialogue bubble) and `panel_bbox` (padded panel frame) for the cinematic camera and stage zoom.
 
 ### 3.5 Speaker Attribution & Emotion Classification
-1. `speech_engine.attribute_speaker()` inspects lexical cues, pronouns, punctuation, and character role maps.
-   - Dialogue starting with `(` or internal gaming knowledge -> `Elma` (or `Protagonist`).
-   - Insults, harsh authority, or banishment decrees -> `Lord Edvan` (or `Rival`/`Villain`).
-   - Baptism, sacred light, blessing decrees -> `Priest`.
-   - System boxes or status window lines (`system_box`) -> `Narrator` (or active viewer).
-   - Long neutral sentences without exclamation marks -> `Narrator`.
+1. `speech_engine.attribute_speaker()` inspects lexical cues, pronouns, punctuation, and character role maps with series-specific intelligence:
+   - **The Exiled Reincarnated Heavy Knight:**
+     - Dialogue starting with `(` or internal gaming knowledge -> `Elma`.
+     - Insults, harsh authority, or banishment decrees -> `Lord Edvan`.
+     - Baptism, sacred light, blessing decrees -> `Priest`.
+     - System boxes or status window lines (`system_box`) -> `Narrator`.
+   - **Chainsaw Man:**
+     - Public Safety, `denji-kun`, `good boy`, `my pet`, commanding tone -> `Makima`.
+     - Whimpers, barking, `woof`, `snort` -> `Pochita`.
+     - Blood, `bow before me`, `tis my`, `meowzy`, `human scum`, `nobel prize` -> `Power`.
+     - Gun Devil, `kon`, `fox devil`, `curse devil`, Hayakawa -> `Aki Hayakawa`.
+     - Pochita, toast, jam, devil hunter, debt, chainsaw, touch, normal life -> `Denji`.
+     - Parentheses / inner monologues -> `Denji`.
+   - **Generic Manga / Fallback:**
+     - Conversational alternation between `Protagonist`, `Heroine`, and `Rival`.
+     - Long descriptive sentences without exclamation marks -> `Narrator`.
 2. `voice_registry.detect_emotion()` calculates emotional scores:
    - Exclamations / shouting -> `anger` or `shouting` ($+4\text{Hz}$ pitch, $+12\%$ rate).
    - Ellipses / parentheses / self-doubt -> `sadness` or `whisper` ($-3\text{Hz}$ pitch, $-8\%$ rate).
@@ -277,21 +323,257 @@ For every dialogue bubble in `timeline.json`, `motion_engine.py` computes dynami
    - **Local Folder Path Import**:
      - Allows specifying an absolute directory path on disk containing image pages without requiring prior compression.
 
+### 3.13 Manga Understanding Engine (Phase 1 V2 Architecture)
+
+In alignment with the **Manga Reader V2 Architecture and Development Roadmap**, the system incorporates an end-to-end Comic Understanding pipeline:
+
+1. **Computer Vision Comic Layout Detection (`backend/layout_engine.py`):**
+   - **Panel Segmentation:** Uses Gaussian blurring, Canny edge detection, directional morphological closing (`cv2.morphologyEx`), and polygonal contour approximation (`cv2.approxPolyDP`) to extract comic frame bounds, gutter channels, and individual panel polygons.
+   - **Speech Bubble Extraction:** Identifies high-luminosity circular and oval contours with curvature metrics (circularity $\ge 0.45$), separating dialogue bubbles from background art.
+   - **Narration Boxes:** Segments rectangular, high-extent containers ($\ge 0.82$) with low circularity, isolating exposition and system windows.
+   - **Sound Effects (SFX):** Applies edge density masks on non-bubble artwork regions to detect stylized high-contrast sound effect graphics (`BOOM`, `SLASH`, `CRASH`).
+   - **Pluggable Deep Learning Adapter (`YOLOLayoutDetector`):** Exposes an ONNX Runtime adapter capable of executing trained YOLO comic layout models if present in `data/models/layout/`, defaulting automatically to the OpenCV engine.
+
+2. **Direction-Aware Reading Order Engine (`backend/reading_order_engine.py`):**
+   - **Manga (Right-to-Left, Top-to-Bottom):** Automatically clusters detected panels into horizontal reading tiers based on vertical overlap ($\ge 35\%$). Panels within each tier are sorted from Right to Left (`-xmax`), and tiers are traversed from Top to Bottom (`ymin`).
+   - **Webtoon (Continuous Vertical Scroll):** Detects webtoon long-strips (aspect ratio $height / width \ge 2.25$) and enforces strict top-to-bottom reading order by `ymin`, with secondary left-to-right sorting for side-by-side panels.
+   - **Intra-Panel Hierarchical Bubble Ordering:** Associates speech bubbles and narration boxes with their containing parent panels. Bubbles inside Panel 1 are sequentially read before Panel 2, with intra-panel lines sorted RTL or LTR matching the series direction.
+
+3. **Composite OCR Engine (`backend/ocr_engine.py`):**
+   - **Primary OCR (PaddleOCR):** Executes GPU-accelerated OCR with angle classification, mixed-language support, and vertical columnar detection.
+   - **Secondary Fallback (RapidOCR):** Automatically and seamlessly takes over if PaddleOCR is uninstalled or produces average confidence scores below $0.55$, guaranteeing offline stability.
+   - **Multi-Angle Rotation Voting:** Runs 3-way rotation evaluation (0°, 90° clockwise, 270° counter-clockwise) for ambiguous text blocks to identify optimal reading orientation.
+
+4. **Vertical Text Processing & Character-Level Reconstruction (`backend/ocr_cleaner.py`):**
+   - **Vertical Aspect Ratio Gate:** Automatically triggers vertical text mode when bounding box aspect ratio $height > width \times 1.8$.
+   - **Single-Character Vertical Stack Reconstruction:** Reconstructs vertically stacked characters (e.g., `["W", "H", "A", "T", "?"]` $\rightarrow$ `"WHAT?"`, `["N", "O", "!"]` $\rightarrow$ `"NO!"`, `["I", "A", "M", "H", "E", "R", "E", "!"]` $\rightarrow$ `"I AM HERE!"`) while preserving trailing sentence punctuation.
+   - **CJK Columnar Flow:** Concatenates vertical Japanese, Chinese, and Korean characters top-to-bottom without spurious spacing, while retaining proper spacing for embedded Latin words.
+
+### 3.14 Dialogue Intelligence Engine (Phase 2 V2 Architecture)
+
+In alignment with **Phase 2 of the Manga Reader V2 Architecture and Development Roadmap**, the system implements a comprehensive dialogue understanding, fusion, and speaker intelligence layer:
+
+1. **Dialogue Reconstruction (`backend/dialogue_engine.py` - `DialogueReconstructor`):**
+   - **Multi-Bubble Fragment Fusion:** Merges split dialogue units occurring across adjacent speech bubbles in natural reading flow (e.g., Bubble A: `"I WILL"`, Bubble B: `"NEVER"`, Bubble C: `"FORGIVE YOU!"` $\rightarrow$ `"I WILL NEVER FORGIVE YOU!"`).
+   - **Continuation Heuristics:** Detects clause incompleteness (trailing hyphens `Wait-`, ellipses `...`, unclosed quotes/brackets, or conjunction endings `and`, `but`, `because`, `so`) and leading continuation tokens (lowercase letters, continuation keywords).
+   - **Spatial Bounding Box Fusion:** Automatically unions child bubble bounding boxes into a unified convex rectangular envelope for camera focus while preserving individual bubble provenance in `fused_bubble_ids`.
+
+2. **OCR Cleanup Layer (`backend/dialogue_engine.py` - `OCRCleanupLayer`):**
+   - **Azure OpenAI Prompt Pipeline:** Configured with the standardized roadmap prompt:
+     ```text
+     Fix OCR mistakes. Preserve meaning. Do not rewrite.
+     Correct:
+     - Missing spaces
+     - OCR mistakes
+     - Broken punctuation
+     - Vertical ordering issues
+     ```
+   - **Dual-Mode Cloud / Offline Fallback:** Queries Azure OpenAI (`AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`) or OpenAI API if configured. If offline or missing credentials, transparently falls back to a deterministic regex & heuristic cleaner with zero downtime.
+   - **Deterministic Artifact Repair:** Separates smashed words (`IAMHERE` $\rightarrow$ `I AM HERE`, `YOUCANNOT` $\rightarrow$ `YOU CANNOT`, `THEREIS` $\rightarrow$ `THERE IS`), fixes character confusions (`wiI1` $\rightarrow$ `will`, `cIick` $\rightarrow$ `click`, `vvhat` $\rightarrow$ `what`, `corne` $\rightarrow$ `come`, `G0` $\rightarrow$ `GO`), collapses broken punctuation (`? !` $\rightarrow$ `?!`, `! !` $\rightarrow$ `!!`, `... .` $\rightarrow$ `...`), and restores isolated vertical pipes (`|` $\rightarrow$ `I`).
+
+3. **Bubble Flow Graph (`backend/dialogue_engine.py` - `BubbleFlowGraph` & `BubbleNode`):**
+   - **DAG Flow Architecture:** Models speech and narration as a Directed Acyclic Graph (DAG). Each `BubbleNode` records:
+     - `id`: Unique sequence index
+     - `page`, `panel_id`: Page and parent panel containment
+     - `text`, `raw_text`: Reconstructed and pre-cleaned text
+     - `bbox`: Normalized coordinates `[ymin, xmin, ymax, xmax]`
+     - `speaker`, `speaker_confidence`, `speaker_method`: Speaker attribution details
+     - `order`: Reading sequence order
+     - `text_type`: `"dialogue"`, `"narration"`, `"sfx"`
+     - `tail_vector`, `tail_direction`: Computed bubble pointer vector
+     - `is_continuation`, `parent_bubble_id`: Multi-bubble chain links
+   - **Directed Edge Types:**
+     - `reading_flow`: Sequential transitions following Manga RTL or Webtoon ordering.
+     - `continuation`: Split phrase continuations between bubbles spoken by the same character.
+     - `reply_to`: Conversational turn transitions between different characters.
+   - **Persistence:** Serialized and saved to `data/series/{slug}/chapters/{slug}/dialogue_graph.json` alongside `layout.json` and `timeline.json`.
+
+4. **Multi-Modal Speaker Identification (`backend/dialogue_engine.py` - `SpeakerIdentifier`):**
+   - **Bubble Tail Contour Geometry:** Fits an ellipse to bubble contours in OpenCV, calculates protrusion vectors beyond the mean radius, and computes normalized `[dx, dy]` directional vectors mapped to compass directions (`bottom-left`, `bottom-right`, `bottom`, `top-left`, etc.).
+   - **Character Proximity Raycasting:** Projects tail vectors against character bounding boxes (`nearby_characters`) to calculate directional dot products, matching the target speaker with high confidence.
+   - **Vocative & Context Analysis:** Detects direct character address (e.g., *"Hey Elma!"* indicates the speaker is **not** Elma), first-person internal thoughts, and series-specific cast heuristics.
+   - **Turn Alternation:** Models conversational turn-taking between active protagonist, heroine, and rival roles.
+   - **Standardized Output:** Returns `{ "speaker": "Elma", "confidence": 0.92, "method": "tail_proximity", "rationale": "..." }`.
+
+### 3.15 Voice Intelligence Engine (Phase 3 V2 Architecture)
+
+In alignment with **Phase 3 of the Manga Reader V2 Architecture and Development Roadmap**, the system introduces a dedicated voice intelligence, emotion analysis, dynamic prosody, and Kokoro audio directing subsystem:
+
+1. **Emotion Detection Layer (`backend/voice_director.py` - `EmotionDetector`):**
+   - **7 Canonical Emotions:** Classifies dialogue into `anger`, `fear`, `shock`, `joy`, `sadness`, `determination`, and `neutral`.
+   - **Continuous Intensity Scoring:** Computes a calibrated float score ($0.0 \le \text{intensity} \le 1.0$) based on typographic exclamation weight (`!`, `!!`, `?!`, `...`), uppercase ratio, sentiment lexicon density, and strong affective keywords.
+   - **Multimodal Context Clues:** Incorporates visual cues (`is_jagged_bubble`, `is_shaky_bubble`, `is_whisper_bubble`), comic sound effects, and character state.
+   - **Explainable Rationale:** Provides structured diagnosis (`rationale`) explaining matched lexical indicators, font caps, and punctuation patterns.
+
+2. **Character Voice Profiles (`backend/voice_director.py` - `CharacterVoiceProfile`):**
+   - **Normalized Casting Model:** Encapsulates character audio identity:
+     - `voice_model`: Target Kokoro ONNX voice ID (e.g., `am_adam`, `af_heart`, `am_michael`, `af_bella`) or Edge-TTS voice. Resolves legacy voice aliases (`kokoro_m_1` $\rightarrow$ `am_adam`, `kokoro_f_1` $\rightarrow$ `af_heart`).
+     - `pitch_shift`: Base pitch adjustment in semitones (e.g. `0.0`, `-1.5`, `+2.0`), supporting string parsing (`+0Hz`, `-2Hz`).
+     - `speed`: Base speech rate multiplier (e.g., `0.9` to `1.2`), supporting string percent formats (`+5%`, `-3%`).
+     - `confidence`: Attribution confidence score ($0.0 - 1.0$) with UI confidence badges (`high`, `med`, `low`).
+     - `role`, `gender`, `description`, `color`: Casting metadata and visual tag accents.
+   - **Profile Persistence:** Saved per character in `data/series/{slug}/characters.json` and served via `/api/characters/{name}/profile`.
+
+3. **Prosody Generation (`backend/voice_director.py` - `ProsodyGenerator`):**
+   - **Dynamic Speed & Pitch Modulation:** Dynamically shifts pitch and pacing based on detected emotion and intensity:
+     - *Anger / Shouting:* Increases pitch ($+1.0$ to $+3.0$ semitones) and accelerates speed ($1.08 \times$ to $1.25 \times$).
+     - *Sadness / Solemnity:* Drops pitch ($-1.0$ to $-2.5$ semitones) and slows pacing ($0.82 \times$ to $0.92 \times$).
+     - *Joy / Cheerful:* Elevates pitch ($+1.2$ to $+2.5$ semitones) and speeds up slightly ($1.05 \times$ to $1.15 \times$).
+     - *Whispering / Secretive:* Drops pitch slightly ($-0.8$ semitones) and softens cadence ($0.88 \times$).
+   - **Punctuation & Pause Modeling:** Calculates inter-clause and sentence-ending acoustic pauses:
+     - Ellipses (`...`) $\rightarrow$ 420ms dramatic pause.
+     - Commas (`,`), Semicolons (`;`), Colons (`:`) $\rightarrow$ 140ms cadence break.
+     - Full Stops (`.`), Exclamations (`!`), Questions (`?`) $\rightarrow$ 260ms sentence boundary.
+     - Em-dashes (`—`, `--`) $\rightarrow$ 300ms thought interruption.
+
+4. **Kokoro Voice Director & Raw Waveform DSP (`backend/voice_director.py` - `KokoroVoiceDirector`):**
+   - **6 Director Styles:** `angry`, `sad`, `cheerful`, `whispering`, `shouting`, `narration`.
+   - **NumPy Audio DSP Pipeline:** Performs direct floating-point waveform processing without heavy external frameworks:
+     - **Pitch Shifting:** Continuous time-domain linear resampling and length restoration.
+     - **Dynamic Range Saturation:** Hyperbolic tangent soft-clipping (`np.tanh(samples * gain)`) for shouted lines, producing authentic comic combat distortion without harsh digital clipping.
+     - **High-Frequency Attenuation:** Moving-average low-pass convolution filter for whisper intimacy.
+     - **Volume Gain & RMS Limiting:** Prevents inter-sample peaks while boosting presence for climactic dialogue.
+   - **Style-Aware Audio Caching:** Synthesized audio hashes incorporate text, voice model, pitch shift, director style, and intensity, guaranteeing immediate cache hits while preserving distinct expressive renditions.
+ 
+
+### 3.16 Cinematic Intelligence Engine (Phase 4 V2 Architecture)
+
+In alignment with **Phase 4 of the Manga Reader V2 Architecture and Development Roadmap**, the system features a dedicated autonomous cinematic directing, camera choreography, and environmental atmosphere engine:
+
+1. **Scene Classification (`backend/cinematic_engine.py` - `SceneClassifier`):**
+   - **6 Canonical Scene Types:** `battle`, `forest`, `dungeon`, `church`, `royal_hall`, and `slice_of_life`.
+   - **Lexical & Visual Heuristic Scoring:** Analyzes dialogue text, visual sound effects (SFX), panel density, and chapter metadata against specialized domain lexicons to compute confidence scores ($0.0 - 1.0$).
+   - **Temporal Smoothing & Hysteresis:** Implements sliding-window smoothing ($N=3$, history inertia factor $\alpha=0.65$) to eliminate rapid, jarring scene flickering between consecutive dialogue lines within the same panel sequence.
+   - **Explainable Diagnostics:** Returns detected indicators, top matching keywords, and confidence metrics.
+
+2. **Director AI (`backend/cinematic_engine.py` - `DirectorAI` & `DirectorCut`):**
+   - **Multi-Modal Cinematography Mapping:** Maps active `(scene, canonical_emotion, intensity)` tuples to precise visual and acoustic camera directives:
+     - `camera_style`: `fast_zoom`, `slow_pan`, `dramatic_dolly`, `whip_pan`, `establishing`.
+     - `zoom_scale`: Contextual magnification ($1.15\times$ to $2.20\times$), scaling proportionally with emotional intensity.
+     - `shake` & `shake_duration_ms`: Action-oriented micro-shake amplitude ($0.0 - 18.0\text{px}$) and decay window ($250\text{ms} - 800\text{ms}$).
+     - `music_mood`: Ambient musical progression selector (`tense`, `peaceful`, `mysterious`, `dramatic`, `neutral`).
+     - `vfx_mode`: Dynamic particle and visual filter (`particles`, `speedlines`, `vignette`, `divine`, `none`).
+     - `settle_time_ms`: Pre-speech dynamic settle duration ($180\text{ms} - 550\text{ms}$) computed from spatial traversal distance.
+     - `post_speech_hold_ms`: Post-dialogue cinematic pause ($100\text{ms} - 500\text{ms}$) before next panel transition.
+   - **Rule Matrix Rules:**
+     - High-intensity combat (`anger` / `shock` $\ge 0.6$ or `battle` scene) $\rightarrow$ `fast_zoom` ($1.9\times - 2.1\times$), violent screen shake ($8.0 - 16.0\text{px}$), `tense` music, `speedlines` VFX.
+     - Climax / Confrontation (`determination` $\ge 0.7$) $\rightarrow$ `dramatic_dolly` ($1.8\times - 2.0\times$), `dramatic` music, `vignette` VFX.
+     - Scene introductions & Narration $\rightarrow$ `establishing` shot ($1.15\times - 1.25\times$), wider context, `slow_pan`, `none`/`vignette` VFX.
+     - Sacred / Cathedral (`church` / divine blessings) $\rightarrow$ `slow_pan`, `mysterious`/`peaceful` music, `divine` shimmer VFX.
+     - Casual / Everyday (`slice_of_life`, `joy`) $\rightarrow$ `slow_pan`, `peaceful` music with warm Fmaj7-Cmaj7-Dm7-G7 arpeggios, subtle atmospheric dust particles.
+
+3. **Dynamic Focus System (`backend/cinematic_engine.py` - `DynamicFocusSystem`):**
+   - **Convex Bounding Hull:** Unifies parent panel boundaries and child speech bubble envelopes into a safe target geometry.
+   - **Rack-Focus Cutout Geometry:** Computes sharp unblurred aperture cutouts (`x_pct`, `y_pct`, `w_pct`, `h_pct`) surrounded by cinematic depth-of-field background blur (`clip-path` polygon mask / backdrop blur).
+   - **Edge-Safe Clamping:** Enforces safe padding margins ($0.04 \le x, y \le 0.96$) to prevent camera framing from clipping manga gutters or screen edges.
+   - **Distance-Delta Travel Timing:** Evaluates Euclidean distance $\Delta d = \sqrt{(\Delta x)^2 + (\Delta y)^2}$ between consecutive focal points, calculating realistic camera transit travel times ($300\text{ms} - 850\text{ms}$) with dynamic settle buffer ($180\text{ms} - 550\text{ms}$).
+
+4. **Voice-Synchronized Camera Protocol (`frontend/app.js` & `backend/cinematic_engine.py`):**
+   - **Roadmap Section 17 Standard:** Replaces naive concurrent playback with a choreographed 3-stage execution pipeline:
+     1. **Move Camera:** Camera smoothly pans, zooms, and transitions to target panel/bubble using CSS cubic-bezier curves (`cam-style-*`).
+     2. **Dynamic Settle:** Enforces pre-speech hold (`settle_time_ms`, e.g., $250\text{ms} - 450\text{ms}$), allowing viewer attention to lock onto the character and speech bubble before sound begins.
+     3. **Speak:** Triggers Kokoro neural TTS audio playback, subtitle HUD display, and emotion/scene mood badge lighting.
+   - **Post-Speech Hold:** Maintains camera framing for `post_speech_hold_ms` after audio playback concludes before advancing to subsequent dialogue turns.
+
+### 3.17 Audio Director & Multi-Channel Mixing Engine (Phase 5 V2 Architecture)
+
+In alignment with **Phase 5 of the Manga Reader V2 Architecture and Development Roadmap**, the system introduces an adaptive procedural soundscape, 5-channel gain bus console, and intelligent dynamic voice ducking:
+
+1. **Discrete 5-Channel Audio Bus Architecture (`frontend/audio_manager.js` & `backend/audio_director.py`):**
+   - **`Master Bus` (`masterGain`):** Global hardware output summing all audio signals directly to the Web Audio destination.
+   - **`Voice Bus` (`voiceGain`):** Dedicated dialogue bus routing Kokoro-82M ONNX / Edge-TTS audio elements.
+   - **`BGM Bus` (`bgmGain`):** Musical chord progressions, melodic themes, and harmonic accompaniment.
+   - **`Ambience Bus` (`ambienceGain`):** Dedicated environmental soundscapes (wind, rain, bird calls, cavern echoes, choral formants).
+   - **`Combat SFX Bus` (`sfxGain`):** Dynamic comic sound effects (sword clashes, explosions, shield slams, whooshes, chimes).
+   - **Discrete Gain Control & Metering:** Every channel supports individual volume calibration ($0.0 - 1.0$), instantaneous mute toggles, and animated LED VU level meters.
+
+2. **Scene-Based Ambience Engine (`backend/audio_director.py` & `frontend/audio_manager.js` - Roadmap Section 18):**
+   - **Church $\rightarrow$ Cathedral Choir:** Resonant dual bandpass formant filters ($800\text{Hz}$ / $1200\text{Hz}$) simulating human vocal choir vowels (Aah/Ooh) across slow choral chord stacks (C4-E4-G4-C5) with 8-second cathedral reverberation decay.
+   - **Forest $\rightarrow$ Whispering Canopy & Birds:** Swept pink noise wind rustle layered with procedural FM bird calls (sinusoidal frequency-modulated trills at $2.6\text{kHz} - 3.4\text{kHz}$ with $28\text{Hz}$ vibrato rate).
+   - **Dungeon $\rightarrow$ Caverns & Echoes:** Deep sub-bass cavern drone ($46.5\text{Hz}$) paired with high-$Q$ ($Q=18.0$) resonant water droplet pings and multi-tap delay echoes.
+   - **Battle $\rightarrow$ War Drums & Combat Tension:** Rhythmic downward frequency-swept war drums ($88\text{Hz} \rightarrow 32\text{Hz}$) with syncopated taiko percussion pulses ($115\text{Hz} \rightarrow 42\text{Hz}$) building action tension.
+   - **Royal Hall $\rightarrow$ Sovereign Strings:** Majestic chamber string chord progressions (D minor $\rightarrow$ Bb major $\rightarrow$ G minor $\rightarrow$ A major) with baroque harmonic sparkle.
+   - **Slice of Life $\rightarrow$ Acoustic Warmth:** Relaxed Fmaj7-Cmaj7-Dm7-G7 acoustic guitar/harp arpeggios layered with gentle outdoor breeze.
+
+3. **Intelligent Dynamic Ducking (`frontend/audio_manager.js` & `backend/audio_director.py` - Roadmap Section 19):**
+   - **Concurrent 2-Bus Ducking:** When dialogue voice playback starts, the mixing engine automatically attenuates **both** `bgmGain` and `ambienceGain` by the configured ducking ratio (default $0.25$ / $-14\text{dB}$).
+   - **Smooth Envelope Ramping:** Applies $120\text{ms}$ smooth linear ramp attack (`duckAudio(true)`) to prevent acoustic popping or sudden volume drops, and a $400\text{ms}$ smooth release ramp (`duckAudio(false)`) following the post-speech hold window.
+   - **Zero Interruption on Pause:** Pausing playback or advancing panels immediately restores background audio levels.
+
+4. **Studio Audio Mixer Console UI (`#modal-audio-mixer`):**
+   - Glassmorphic studio mixing console with 5 vertical fader strips, mute buttons with active red indicators, and responsive gradient VU meters.
+   - Global soundscape override dropdown (`Auto`, `Battle`, `Church`, `Forest`, `Dungeon`, `Royal Hall`, `Slice of Life`).
+   - Ducking sensitivity controls (enable/disable toggle, $-10\text{dB}$ to $-20\text{dB}$ attenuation slider).
+   - Audition test buttons (`Test SFX`, `Test Chime`) and reset defaults action.
+   - Synchronized bidirectionally with `localStorage` and `GET/POST /api/audio/mixer`.
+
+### 3.18 F5-TTS Voice Cloning Subsystem (Phase 6 V2 Architecture)
+
+In alignment with **Phase 6 of the Manga Reader V2 Architecture and Development Roadmap (Roadmap Section 20)**, the platform integrates zero-shot voice cloning capabilities:
+
+1. **Architecture & Sample Management (`backend/voice_cloner.py`):**
+   - **`VoiceCloneProfile`:** Dataclass encapsulating `id`, `character_name`, `reference_audio_path`, `reference_text`, `pitch_offset`, `speed`, `similarity_weight`, `base_voice_model`, and status.
+   - **Sample Ingestion (`data/voice_clones/samples/`):** Accepts 3–15 second audio samples (`.wav`, `.mp3`, `.ogg`, `.flac`), sanitizes header data, calculates duration via `soundfile`, and persists profile descriptors to `data/voice_clones/profiles.json`.
+2. **Hybrid Synthesis & Fallback Adapter:**
+   - Evaluates availability of local F5-TTS diffusion flow-matching weights. If installed with GPU acceleration, runs non-autoregressive flow-matching zero-shot generation.
+   - If running in edge, CPU, or weight-deferred environments: executes hybrid neural synthesis using Kokoro-82M / Edge-TTS conditioned with the clone's customized acoustic parameters (pitch offset, speed, timbre mapping), ensuring instant responsiveness and 100% offline uptime with zero crashes.
+3. **Voice Clone Studio Modal (`#modal-voice-clone`):**
+   - Interactive glassmorphic modal with drag-and-drop reference audio dropzone, transcript input, fallback neural timbre selector, and pitch/speed sliders.
+   - Active clone roster with audition playback preview, delete action, and instantaneous series cast assignment updating `characters.json`.
+
+### 3.19 AI Narrator Mode Engine (Phase 6 V2 Architecture)
+
+In alignment with **Phase 6 of the Manga Reader V2 Architecture and Development Roadmap (Roadmap Section 21)**, the platform introduces dynamic cinematic narrative prose expansion:
+
+1. **Contextual Narrative Prose Transformation (`backend/narrator_engine.py`):**
+   - Transforms dry comic dialogue lines (e.g. `Lord Edvan: "Leave immediately."`) into rich, third-person descriptive prose (e.g. *"Lord Edvan's voice echoed coldly through the gilded hall. 'Leave immediately.'"*).
+   - Dynamically selects narrative framing clauses tailored to the active canonical scene (`battle`, `forest`, `dungeon`, `church`, `royal_hall`, `slice_of_life`) and emotional intensity (`anger`, `fear`, `shock`, `joy`, `sadness`, `determination`, `neutral`).
+2. **3 Toggleable Reader Narrator Modes:**
+   - **`off`:** Classic comic mode displaying raw speech bubbles.
+   - **`subtitles_only`:** Subtitle HUD renders italicized narrative framing with golden glow above quoted dialogue while character voice speaks.
+   - **`full_audio`:** Dual-voice audiobook synthesis coordinating the Narrator voice (`am_michael`) speaking lead framing prose followed by the character speaking their dialogue.
+3. **In-Reader HUD Controls:**
+   - Cinema Subtitle HUD cycle toggle button (`#btn-toggle-narrator-mode`) switching seamlessly between Off, Subtitles, and Full Audio modes with live feedback.
+
+### 3.20 Personalized Reading Experience (Phase 6 V2 Architecture)
+
+In alignment with **Phase 6 of the Manga Reader V2 Architecture and Development Roadmap (Roadmap Section 22)**, the system manages persistent user-tailored reading preferences:
+
+1. **Centralized Preference Model (`backend/preferences.py`):**
+   - `UserPreferences` schema persisting `preferred_speed` ($0.5\times - 2.5\times$), `preferred_zoom` ($1.0\times - 3.0\times$), `favorite_characters` (string array), `narrator_mode`, `reading_direction`, `theme`, and discrete audio levels to `data/settings.json`.
+2. **Automated Reader Personalization:**
+   - `preferred_speed` automatically conditions audio playback rate and TTS prosody.
+   - `preferred_zoom` dynamically scales Director AI base camera framing across panels.
+   - Favorited characters are highlighted with interactive golden star badges (`⭐`) across the Subtitle HUD, Cast Studio, and Settings Popover.
+3. **Settings Popover Controls:**
+   - Real-time sliders for reading speed and cinematic zoom scale with live value readouts and debounce persistence.
+   - Interactive favorite characters chip manager allowing one-click removal and addition.
+
 ---
 
 ## 4. Backend Component Deep Dive
 
 | File | Purpose & Architecture Role |
 |------|-----------------------------|
-| [backend/main.py](file:///d:/Games/Research/backend/main.py) | **FastAPI Core Application**. Defines REST endpoints, mounts static directories, manages startup background tasks for automatic Kokoro weight acquisition (`startup_event`), sequential crawling, chapter downloads, chapter deletion (`delete_chapter_assets`), chapter resync, series resync background worker (`run_series_resync_worker`), in-reader dialogue bubble updates & deletions (`/api/chapters/{slug}/bubble/*`), local comic/chapter upload & folder import (`/api/series/{slug}/upload_chapter`, `/api/series/import_local`), and application settings persistence. |
-| [backend/config.py](file:///d:/Games/Research/backend/config.py) | **Global System Configuration**. Defines filesystem paths (`DATA_DIR`, `SERIES_DIR`, `AUDIO_DIR`), manages `series_collection.json`, active series selection, dedicated series audio directories (`get_series_audio_dir`), and legacy path backwards-compatibility resolvers. |
+| [backend/main.py](file:///d:/Games/Research/backend/main.py) | **FastAPI Core Application**. Defines REST endpoints, mounts static directories, manages startup background tasks for automatic Kokoro weight acquisition (`startup_event`), sequential crawling, chapter downloads, chapter deletion (`delete_chapter_assets`), chapter resync, series resync background worker (`run_series_resync_worker`), in-reader dialogue bubble updates & deletions (`/api/chapters/{slug}/bubble/*`), layout analysis (`/api/chapters/{slug}/layout`), local comic/chapter upload & folder import (`/api/series/{slug}/upload_chapter`, `/api/series/import_local`), voice clones API (`/api/voice/clones/*`), AI narrator API (`/api/narrator/*`), user preferences API (`/api/user/preferences`, `/api/user/favorites/*`), and application settings persistence. |
+| [backend/voice_cloner.py](file:///d:/Games/Research/backend/voice_cloner.py) | **F5-TTS Voice Cloning Subsystem**. Manages custom clone profiles in `data/voice_clones/profiles.json`, audio sample ingestion in `data/voice_clones/samples/`, F5-TTS inference validation, and hybrid neural fallback to Kokoro-82M / Edge-TTS with character cast assignment. |
+| [backend/narrator_engine.py](file:///d:/Games/Research/backend/narrator_engine.py) | **AI Narrator Mode Engine**. Transforms dialogue lines into rich third-person cinematic prose across canonical scenes and emotions, manages narrator mode state (`off`, `subtitles_only`, `full_audio`), and orchestrates dual-voice audiobook synthesis. |
+| [backend/preferences.py](file:///d:/Games/Research/backend/preferences.py) | **Personalized Reading Experience Subsystem**. Manages `UserPreferences` (reading speed, camera zoom, favorite characters, audio levels), bounds clamping, and atomic disk persistence in `data/settings.json`. |
+| [backend/config.py](file:///d:/Games/Research/backend/config.py) | **Global System Configuration**. Defines filesystem paths (`DATA_DIR`, `SERIES_DIR`, `AUDIO_DIR`, `SETTINGS_FILE`), manages `series_collection.json`, active series selection, dedicated series audio directories (`get_series_audio_dir`), and legacy path backwards-compatibility resolvers. |
 | [backend/scraper.py](file:///d:/Games/Research/backend/scraper.py) | **Asynchronous Manga Scraper**. Fetches manga chapter indexes from Mangafreak with 301/302 redirect following (`follow_redirects=True`), protects against non-HTTP/local comic URLs with local disk fallback (`_get_local_chapters_fallback`), extracts page image links, downloads images concurrently with cache bypass support (`force_download`), and reports percentage progress callbacks. |
-| [backend/speech_engine.py](file:///d:/Games/Research/backend/speech_engine.py) | **AI Timeline Pipeline Orchestrator**. Runs RapidOCR with angle classification, prunes scanlation credits/metadata banners (`is_credits_or_metadata`), clusters text into speech bubbles, detects vertical vs horizontal layout, applies RTL/LTR ordering, attributes speakers, and executes batch TTS generation with forced re-synthesis capability (`force_audio`). |
-| [backend/kokoro_engine.py](file:///d:/Games/Research/backend/kokoro_engine.py) | **Kokoro-82M ONNX Runtime**. Provides local, zero-PyTorch neural text-to-speech synthesis using ONNX Runtime and soundfile, background streamed weight downloader (`_download_file_sync`) with percentage tracking and temp-file validation, automated pre-synthesis text normalization (`normalize_text_for_tts`), and forced cache-override re-generation (`force=True`). |
-| [backend/voice_registry.py](file:///d:/Games/Research/backend/voice_registry.py) | **Voice Profile & Character Cast Registry**. Manages voice assignments for series characters, detects dialogue emotions, formats Azure SSML prosody, normalizes input text before synthesis, and synthesizes audio with Kokoro or Edge-TTS fallback with informative state logging (`force=True` support). |
-| [backend/ocr_cleaner.py](file:///d:/Games/Research/backend/ocr_cleaner.py) | **OCR Cleaning, Truecasing & Orientation Detection**. Implements `smart_truecase` converting ALL-CAPS dialogue to natural sentence case while preserving gaming acronyms (VR, HP, MP), `is_credits_or_metadata` filtering staff/discord watermarks, `split_compound_with_apostrophe` de-concatenating fused contraction tokens (`BUTIFTHAT'S` $\rightarrow$ `BUT IF THAT'S`, `BUTIF` $\rightarrow$ `BUT IF`), spurious colon removal (`THE:CASE` $\rightarrow$ `THE CASE`), `normalize_text_for_tts`, bubble aspect ratio orientation, and vertical text reconstruction. |
+| [backend/layout_engine.py](file:///d:/Games/Research/backend/layout_engine.py) | **Computer Vision Comic Layout Engine**. Segments comic panels via OpenCV gutter detection and polygon approximation, extracts speech bubbles, rectangular narration boxes, and sound effects, and features a pluggable YOLO ONNX adapter. |
+| [backend/reading_order_engine.py](file:///d:/Games/Research/backend/reading_order_engine.py) | **Direction-Aware Reading Order Engine**. Groups panels into tiers, computes Manga RTL vs. Webtoon top-to-bottom reading order, and establishes intra-panel hierarchical dialogue flow. |
+| [backend/ocr_engine.py](file:///d:/Games/Research/backend/ocr_engine.py) | **Composite OCR Provider**. Orchestrates primary PaddleOCR with automated RapidOCR ONNX fallback, multi-angle rotation voting (0°, 90°, 270°), and standardized OCR item schemas. |
+| [backend/dialogue_engine.py](file:///d:/Games/Research/backend/dialogue_engine.py) | **Dialogue Intelligence & Flow Graph Engine**. Implements `BubbleNode` dataclass, `BubbleFlowGraph` DAG, `DialogueReconstructor` multi-bubble merging, `OCRCleanupLayer` Azure OpenAI / offline repair, and `SpeakerIdentifier` multi-modal attribution (tails, character proximity, vocatives, and turn-taking). |
+| [backend/voice_director.py](file:///d:/Games/Research/backend/voice_director.py) | **Voice Intelligence & Director AI Engine**. Implements `EmotionDetector` (7 canonical emotions, intensity scoring, rule/lexicon engine), `CharacterVoiceProfile` (dataclass, normalization, alias resolver, JSON serialization), `ProsodyGenerator` (emotion-driven pitch/speed modulation and pause modeling), and `KokoroVoiceDirector` (6 director styles with raw waveform NumPy DSP: tanh saturation, resampling pitch shift, whisper filter). |
+| [backend/cinematic_engine.py](file:///d:/Games/Research/backend/cinematic_engine.py) | **Cinematic Intelligence & Autonomous Director AI Engine**. Implements `SceneClassifier` (6 canonical scenes, lexicon & visual heuristic scoring, temporal smoothing/hysteresis), `DirectorAI` (multi-modal cinematography mapping emotion/scene/intensity to camera style, zoom, shake, settle time, VFX, and music mood), and `DynamicFocusSystem` (convex bounding hull union, rack-focus cutout aperture geometry, distance-delta camera travel timing). |
+| [backend/audio_director.py](file:///d:/Games/Research/backend/audio_director.py) | **Audio Director & Mixing Configuration Subsystem**. Implements `AudioMixerConfig` (5 discrete gain channels: master, voice, bgm, ambience, sfx), dynamic ducking calculation, and canonical `AmbiencePreset` definitions across all 6 scenes (Cathedral Choir formants, Whispering Canopy & FM birds, Cavern Echoes & droplets, War Drums, Chamber Strings, Acoustic Warmth). |
+| [backend/speech_engine.py](file:///d:/Games/Research/backend/speech_engine.py) | **AI Timeline Pipeline Orchestrator**. Runs Composite OCR, Layout Detection, Reading Order Engine, clusters text into speech bubbles, detects vertical vs horizontal layout, attributes speakers, directs voice parameters via `KokoroVoiceDirector`, evaluates scene & camera directives via `SceneClassifier` and `DirectorAI`, and executes batch TTS generation with forced re-synthesis capability (`force_audio`). |
+| [backend/kokoro_engine.py](file:///d:/Games/Research/backend/kokoro_engine.py) | **Kokoro-82M ONNX Runtime & Directed Audio**. Provides local, zero-PyTorch neural text-to-speech synthesis using ONNX Runtime and soundfile, supports `pitch_shift`, `director_style`, and `intensity` via `KokoroVoiceDirector` DSP post-processing, voice alias mapping, background streamed weight downloader (`_download_file_sync`) with percentage tracking and temp-file validation, automated pre-synthesis text normalization (`normalize_text_for_tts`), and style-aware cache hashing. |
+| [backend/voice_registry.py](file:///d:/Games/Research/backend/voice_registry.py) | **Voice Profile & Character Cast Registry**. Manages character voice profiles (`CharacterVoiceProfile`), canonical 7 emotions with continuous intensity scoring and legacy emotion backward-compatibility, formats Azure SSML prosody, normalizes input text before synthesis, and synthesizes audio with Kokoro or Edge-TTS fallback (`force=True` support). |
+| [backend/ocr_cleaner.py](file:///d:/Games/Research/backend/ocr_cleaner.py) | **OCR Cleaning, Truecasing & Orientation Detection**. Implements `smart_truecase` converting ALL-CAPS dialogue to natural sentence case while preserving gaming acronyms (VR, HP, MP), `is_credits_or_metadata` filtering staff/discord watermarks, `is_vertical_aspect` (height > width * 1.8), `reconstruct_vertical_lines` single-character stack stitching, and punctuation preservation. |
 | [backend/ai_reviewer.py](file:///d:/Games/Research/backend/ai_reviewer.py) | **Dialogue Post-Processor & Review Layer**. Applies smart truecasing to dialogue units, fixes broken word hyphens, merges split speech bubbles, removes leftover OCR colons and stray digit noise around pronouns, and normalizes comic dialogue punctuation. |
-| [backend/motion_engine.py](file:///d:/Games/Research/backend/motion_engine.py) | **Kinetic Camera Trajectory Generator**. Computes viewport bounding transforms, bubble-blended focal centers, Ken Burns pan offsets, balanced zoom scaling (1.15x-1.85x), and action screen shake values. |
+| [backend/motion_engine.py](file:///d:/Games/Research/backend/motion_engine.py) | **Kinetic Camera Trajectory Generator**. Computes viewport bounding transforms, bubble-blended focal centers, Ken Burns pan offsets, balanced zoom scaling (1.15x-2.2x), action screen shake values, integrates Director AI cuts (`fast_zoom`, `slow_pan`, `dramatic_dolly`, `whip_pan`, `establishing`), dynamic settle times, and rack focus cutouts. |
 | [backend/migrate_data.py](file:///d:/Games/Research/backend/migrate_data.py) | **Data Migration Utility**. Migrates legacy single-series folders into the multi-series collection architecture (`data/series/<slug>`). |
 
 ---
@@ -300,13 +582,15 @@ For every dialogue bubble in `timeline.json`, `motion_engine.py` computes dynami
 
 | File | Purpose & Architecture Role |
 |------|-----------------------------|
-| [frontend/index.html](file:///d:/Games/Research/frontend/index.html) | **Single Page Application Layout**. Contains Dashboard View (`#page-dashboard`), Reader View (`#page-reader`), Select & Download Chapters Modal (`#modal-chapter-download`), Dialogue Bubble Editor Modal (`#modal-bubble-editor`), Local Comic Archive Import Modal (`#modal-local-import`), Subtitle HUD with dialogue edit pencil (`#btn-edit-active-dialogue`), Settings Popover with real-time Kokoro ONNX status badge & download trigger, Chapter Actions Menu, Add Series Modal, Series Resync Modal, Chapter Delete Modal, Audio Mixer Modal, Voice Cast Studio Modal, Sequential Crawler Drawer, Dual Progress Widget, and Toast Container. |
-| [frontend/app.js](file:///d:/Games/Research/frontend/app.js) | **MotionMangaApp Controller & ToastManager**. Controls playback state, timeline scrubbing, Kokoro engine status polling and background download triggering (`initKokoroStatus`, `checkKokoroStatus`, `triggerKokoroDownload`), in-reader bubble editing (`openBubbleEditor`, `saveBubbleEdit`, `deleteCurrentBubble`), hotkey `E` shortcut, chapter actions menu, delete confirmation modal handling, crawler drawer quick action icons (🔄 and 🗑), automatic fallback on chapter deletion, keyboard shortcuts, HUD updates, theme application, and camera transforms. |
+| [frontend/index.html](file:///d:/Games/Research/frontend/index.html) | **Single Page Application Layout**. Contains Dashboard View (`#page-dashboard`), Reader View (`#page-reader`), Select & Download Chapters Modal (`#modal-chapter-download`), Dialogue Bubble Editor Modal (`#modal-bubble-editor`), Local Comic Archive Import Modal (`#modal-local-import`), Studio 5-Channel Audio Mixer Modal (`#modal-audio-mixer`), F5-TTS Voice Clone Studio Modal (`#modal-voice-clone`) with sample dropzone and clone roster, Cinema Subtitle HUD with speaker emotion badge (`#speaker-emotion-badge`), scene mood badge (`#scene-mood-badge`), favorite star button (`#btn-favorite-active-speaker`), narrator mode toggle (`#btn-toggle-narrator-mode`), and narrative framing container (`#narrator-framing-text`), Settings Popover with reading speed & zoom sliders and favorite character chips, Chapter Actions Menu, Voice Cast Studio Modal, Sequential Crawler Drawer, Dual Progress Widget, and Toast Container. |
+| [frontend/app.js](file:///d:/Games/Research/frontend/app.js) | **MotionMangaApp Controller & ToastManager**. Controls playback state, timeline scrubbing, Phase 6 integration (`initPhase6Features`, `loadUserPreferences`, `toggleFavoriteCharacter`, `cycleNarratorMode`, `openVoiceCloneStudio`, `loadVoiceCloneProfiles`), Audio Mixer Modal events (`initAudioMixer`, `openAudioMixer`, `closeAudioMixer`), voice bus routing (`window.audioManager.connectVoiceElement`), dynamic ducking coordination, Voice-Synchronized Camera Protocol (`jumpToDialogue`), camera style CSS transforms, in-reader bubble editing, hotkey shortcuts, Voice Cast Studio persistence, theme application, and camera transforms. |
 | [frontend/dashboard.js](file:///d:/Games/Research/frontend/dashboard.js) | **Series Library & Dashboard Manager**. Renders series grid cards with cover art, offline progress bars, manages the Chapter Selection & Batch Download Modal (`#modal-chapter-download`), manages Local Comic Archive & Folder Import Modal (`#modal-local-import`) with drag-and-drop `.cbz`/`.zip` processing, manages the Series Resync Modal (`#modal-series-resync`), and coordinates transitions between Dashboard and Reader views. |
-| [frontend/audio_manager.js](file:///d:/Games/Research/frontend/audio_manager.js) | **Web Audio Soundscape & Mixer**. Features procedural chord progression BGM synthesis, intelligent speech ducking, volume bus routing (Master, BGM, SFX, Dialogue), and procedural SFX generation. |
+| [frontend/audio_manager.js](file:///d:/Games/Research/frontend/audio_manager.js) | **Web Audio 5-Channel Soundscape & Mixing Engine**. Features discrete 5-channel gain graph (Master, Voice, BGM, Ambience, SFX), intelligent dynamic ducking attenuating BGM and Ambience during speech, procedural scene soundscapes (Church choir formants, Forest wind & FM bird chirps, Dungeon cavern drones & droplet echoes, Battle war drums, Royal Hall chamber strings, Slice of Life acoustic warmth), and action sound effects suite. |
 | [frontend/parallax_vfx.js](file:///d:/Games/Research/frontend/parallax_vfx.js) | **Interactive 2.5D Parallax & VFX Engine**. Implements pointer-based tilt parallax, HTML5 canvas speedlines generator, atmospheric particle dust, and rack focus blur effects. |
 | [frontend/progress_manager.js](file:///d:/Games/Research/frontend/progress_manager.js) | **Dual Real-time Progress Monitor**. Tracks both image download progress and Kokoro-82M TTS neural synthesis progress with an expandable/collapsible floating HUD widget during download and resync operations. |
-| [frontend/style.css](file:///d:/Games/Research/frontend/style.css) | **Design System & Styling Architecture**. Comprehensive CSS variable tokens, glassmorphism components, slide-in animations, responsive viewports, dialogue bubble editor styling, local comic archive dropzone, chapter selection modal styling, chapter actions popover, crawler quick action icons, series resync modal, softened rack focus blur, dynamic engine status pulse dots (ready/downloading/fallback), and 6 custom color themes. |
+| [frontend/style.css](file:///d:/Games/Research/frontend/style.css) | **Design System & Styling Architecture**. Comprehensive CSS variable tokens, glassmorphism components, studio audio mixer console styling (`.audio-mixer-card`, vertical faders, gradient VU meters), Voice Clone Studio modal styling (`.voice-clone-card`, dropzone, clone roster cards), AI Narrator Subtitle HUD typography (`.narrator-framing-text`, `.btn-subtitle-narrator-toggle`), golden favorite star styling (`.btn-favorite-speaker.is-favorite`), slide-in animations, responsive viewports, dialogue bubble editor styling with intensity and director tags, speaker emotion badge styling, scene mood badge styling, camera style timing classes, cast studio pitch and speed sliders, confidence pills, local comic archive dropzone, chapter selection modal styling, chapter actions popover, crawler quick action icons, series resync modal, softened rack focus blur, dynamic engine status pulse dots, and 6 custom color themes. |
+
+
 
 ---
 
@@ -332,12 +616,18 @@ Catalog of all manga series registered in the library:
 ```
 
 ### 6.2 `data/series/{slug}/characters.json`
-Voice casting configuration per character:
+Voice casting configuration and normalized character profiles:
 ```json
 {
   "characters": {
     "Narrator": {
       "voice": "am_michael",
+      "voice_model": "am_michael",
+      "pitch_shift": -1.0,
+      "speed": 0.95,
+      "confidence": 0.98,
+      "role": "narrator",
+      "gender": "male",
       "description": "Cinematic storyteller explaining scene setting.",
       "pitch": "-2Hz",
       "rate": "-3%",
@@ -345,6 +635,12 @@ Voice casting configuration per character:
     },
     "Elma": {
       "voice": "am_adam",
+      "voice_model": "am_adam",
+      "pitch_shift": 0.0,
+      "speed": 1.0,
+      "confidence": 0.95,
+      "role": "protagonist",
+      "gender": "male",
       "description": "Exiled protagonist with deep game knowledge.",
       "pitch": "+0Hz",
       "rate": "+0%",
@@ -355,7 +651,7 @@ Voice casting configuration per character:
 ```
 
 ### 6.3 `data/series/{slug}/chapters/{slug}/timeline.json`
-Time-coded dialogue, bounding boxes, camera trajectory, and audio references:
+Time-coded dialogue, bounding boxes, emotion intelligence, director styles, camera trajectory, and audio references:
 ```json
 {
   "slug": "The_Exiled_Reincarnated_Heavy_Knight_Is_Unrivaled_In_Game_Knowledge_1a",
@@ -370,8 +666,31 @@ Time-coded dialogue, bounding boxes, camera trajectory, and audio references:
       "text": "Chapter 1: The Divine Blessing Ceremony.",
       "speaker": "Narrator",
       "voice": "am_michael",
+      "voice_model": "am_michael",
       "emotion": "solemn",
+      "canonical_emotion": "neutral",
+      "intensity": 0.35,
+      "emotion_rationale": "Calm scene exposition with low affective intensity",
+      "pitch_shift": -0.5,
+      "speed": 0.98,
+      "director_style": "narration",
       "style": "narration",
+      "scene": "church",
+      "scene_confidence": 0.88,
+      "camera_style": "establishing",
+      "music_mood": "peaceful",
+      "vfx_mode": "divine",
+      "settle_time_ms": 320,
+      "director_cut": {
+        "camera_style": "establishing",
+        "zoom_scale": 1.25,
+        "shake": 0.0,
+        "shake_duration_ms": 250,
+        "music_mood": "peaceful",
+        "vfx_mode": "divine",
+        "settle_time_ms": 320,
+        "post_speech_hold_ms": 350
+      },
       "text_type": "narration",
       "confidence": 0.98,
       "confidence_level": "high",
@@ -382,13 +701,166 @@ Time-coded dialogue, bounding boxes, camera trajectory, and audio references:
       "audio_url": "/api/static/series/The_Exiled.../audio/abc1234.mp3",
       "audio_duration": 2.8,
       "camera": {
-        "start": { "center_x": 0.50, "center_y": 0.275, "scale": 1.85 },
-        "end": { "center_x": 0.48, "center_y": 0.260, "scale": 1.90 },
+        "start": { "center_x": 0.50, "center_y": 0.275, "scale": 1.25 },
+        "end": { "center_x": 0.48, "center_y": 0.260, "scale": 1.30 },
+        "camera_style": "establishing",
+        "settle_time_ms": 320,
+        "rack_focus_cutout": { "x_pct": 5.0, "y_pct": 5.0, "w_pct": 85.0, "h_pct": 40.0 },
         "shake": 0.0,
+        "shake_duration_ms": 250,
         "duration": 2.8
       }
     }
   ]
+}
+```
+
+### 6.4 `data/series/{slug}/chapters/{slug}/layout.json`
+Layout segmentation, panel bounds, speech bubbles, narration boxes, sound effects, and reading order:
+```json
+{
+  "slug": "The_Exiled_Reincarnated_Heavy_Knight_Is_Unrivaled_In_Game_Knowledge_1a",
+  "reading_direction": "rtl",
+  "pages": [
+    {
+      "page": 1,
+      "width": 800,
+      "height": 1200,
+      "panels": [
+        {
+          "id": 0,
+          "bbox": [50, 50, 450, 750],
+          "normalized_bbox": [0.0625, 0.0417, 0.875, 0.3333],
+          "polygon": [[50, 50], [750, 50], [750, 450], [50, 450]],
+          "confidence": 0.92
+        }
+      ],
+      "speech_bubbles": [
+        {
+          "id": 0,
+          "panel_id": 0,
+          "bbox": [120, 100, 220, 280],
+          "normalized_bbox": [0.125, 0.10, 0.225, 0.0833],
+          "type": "speech_bubble",
+          "circularity": 0.78,
+          "confidence": 0.93
+        }
+      ],
+      "narration_boxes": [],
+      "sfx": [],
+      "reading_order": {
+        "panel_order": [0],
+        "bubble_order": [0]
+      }
+    }
+  ]
+}
+```
+
+### 6.5 `data/series/{slug}/chapters/{slug}/dialogue_graph.json`
+Directed Acyclic Graph (DAG) modeling dialogue flow, reading order transitions, and multi-bubble continuity:
+```json
+{
+  "nodes": [
+    {
+      "id": 0,
+      "page": 1,
+      "panel_id": 0,
+      "text": "I WILL NEVER FORGIVE YOU!",
+      "raw_text": "I WILL",
+      "bbox": [0.10, 0.45, 0.40, 0.70],
+      "speaker": "Elma",
+      "speaker_confidence": 0.94,
+      "speaker_method": "lexical_context",
+      "order": 0,
+      "text_type": "dialogue",
+      "confidence": 0.95,
+      "tail_vector": [-0.85, 0.52],
+      "tail_direction": "bottom-left",
+      "is_continuation": false,
+      "parent_bubble_id": null,
+      "connected_to": [1]
+    }
+  ],
+  "edges": [
+    { "source": 0, "target": 1, "relation": "reading_flow" },
+    { "source": 0, "target": 2, "relation": "continuation" }
+  ],
+  "total_bubbles": 1
+}
+```
+
+### 6.6 `data/settings.json` (Audio Mixer Configuration)
+Global application settings including 5-channel audio bus levels, mute states, and dynamic ducking preferences:
+```json
+{
+  "theme": "theme-midnight",
+  "reading_direction": "rtl",
+  "sfx_enabled": true,
+  "bgm_enabled": true,
+  "audio_mixer": {
+    "master_volume": 1.0,
+    "voice_volume": 1.0,
+    "bgm_volume": 0.35,
+    "ambience_volume": 0.45,
+    "sfx_volume": 0.75,
+    "master_muted": false,
+    "voice_muted": false,
+    "bgm_muted": false,
+    "ambience_muted": false,
+    "sfx_muted": false,
+    "ducking_enabled": true,
+    "ducking_attenuation_db": -14.0,
+    "ducking_ratio": 0.25,
+    "attack_ms": 120,
+    "release_ms": 400,
+    "scene_override": "auto"
+  }
+}
+```
+
+### 6.7 `data/voice_clones/profiles.json` (Voice Clone Registry Schema)
+Custom cloned character voice profiles registered via reference audio samples or synthesis configurations:
+```json
+{
+  "profiles": [
+    {
+      "id": "clone_6fa99e69",
+      "name": "Eldritch Knight",
+      "sample_path": "data/voice_clones/samples/sample_6fa99e69.wav",
+      "reference_transcript": "I will tear through this darkness with my blade.",
+      "pitch_offset": -2.0,
+      "speed": 0.95,
+      "similarity_weight": 0.9,
+      "base_voice_model": "am_adam",
+      "created_at": "2026-09-11T12:00:00.000000"
+    }
+  ]
+}
+```
+
+### 6.8 `data/settings.json` (Unified User Reading Preferences Schema)
+Personalized user preferences controlling pacing, camera zoom, narrator mode, favorite characters, and multi-channel audio levels:
+```json
+{
+  "user_preferences": {
+    "preferred_speed": 1.1,
+    "preferred_zoom": 1.4,
+    "narrator_mode": "subtitles_only",
+    "favorite_characters": ["Elma", "Lucia"],
+    "reading_direction": "rtl",
+    "theme": "theme-midnight",
+    "auto_advance": true,
+    "auto_advance_delay": 3.0,
+    "vfx_enabled": true,
+    "audio_levels": {
+      "master": 0.9,
+      "voice": 1.0,
+      "bgm": 0.4,
+      "ambience": 0.5,
+      "sfx": 0.7
+    }
+  }
 }
 ```
 
@@ -405,7 +877,12 @@ Time-coded dialogue, bounding boxes, camera trajectory, and audio references:
 | `POST` | `/api/series/track` | Updates `last_read_chapter` for a series. |
 | `POST` | `/api/series/delete` | Deletes a series from the collection registry. |
 | `GET` | `/api/chapters` | Returns all available chapters for the active or requested series. |
-| `GET` | `/api/chapters/{slug}` | Returns detailed chapter metadata, timeline, and reading direction. |
+| `GET` | `/api/chapters/{slug}` | Returns detailed chapter metadata, timeline, layout data, and reading direction. |
+| `GET` | `/api/chapters/{slug}/layout` | Returns layout analysis (panels, speech bubbles, narration boxes, sfx, and reading order). |
+| `GET` | `/api/chapters/{slug}/dialogue_graph` | Returns chapter BubbleFlowGraph (DAG nodes, reading order, and continuity edges). |
+| `POST` | `/api/dialogue/reconstruct` | Fuses multi-bubble dialogue fragments and generates DAG graph. |
+| `POST` | `/api/dialogue/identify_speaker` | Multi-modal speaker attribution returning speaker name and confidence score. |
+| `POST` | `/api/dialogue/clean` | Cleans OCR text via Azure OpenAI / OpenAI or deterministic local heuristic engine. |
 | `POST` | `/api/chapters/{slug}/download` | Downloads page images, runs RapidOCR, and synthesizes Kokoro audio. |
 | `POST` | `/api/chapters/{slug}/process` | Rebuilds timeline, OCR bubbles, and voice synthesis. |
 | `POST` | `/api/chapters/{slug}/bubble/update` | Updates dialogue text, speaker, emotion, and re-synthesizes voice audio on demand. |
@@ -434,6 +911,36 @@ Time-coded dialogue, bounding boxes, camera trajectory, and audio references:
 | `POST` | `/api/characters/add` | Registers a new character into the series voice cast. |
 | `POST` | `/api/characters/audition` | Synthesizes a real-time sample audition clip for a voice ID. |
 | `POST` | `/api/dialogue/preview_emotion` | Previews emotion, Azure style, and SSML for arbitrary text. |
+| `POST` | `/api/voice/detect_emotion` | Analyzes dialogue text across 7 canonical emotions, calculates continuous intensity (0.0-1.0), and returns explainable rationale. |
+| `POST` | `/api/voice/prosody` | Calculates dynamic speed, pitch modulation, and punctuation pause timings for dialogue. |
+| `GET` | `/api/voice/director_styles` | Returns catalog of Kokoro voice director styles (`angry`, `sad`, `cheerful`, `whispering`, `shouting`, `narration`). |
+| `POST` | `/api/voice/synthesize_directed` | Synthesizes directed speech with Kokoro Voice Director raw waveform DSP post-processing. |
+| `GET` | `/api/characters/{name}/profile` | Retrieves normalized `CharacterVoiceProfile` for a series character. |
+| `POST` | `/api/characters/{name}/profile` | Creates or updates normalized character voice profile (`voice_model`, `pitch_shift`, `speed`, `confidence`). |
+| `POST` | `/api/cinematic/classify_scene` | Classifies dialogue text and context into canonical scene (`battle`, `forest`, `dungeon`, `church`, `royal_hall`, `slice_of_life`) with confidence and indicators. |
+| `POST` | `/api/cinematic/direct` | Evaluates scene, canonical emotion, and intensity to generate a `DirectorCut` (camera style, zoom scale, shake, settle time, music mood, and VFX mode). |
+| `POST` | `/api/cinematic/camera_keyframe` | Generates dynamic camera trajectory, bounding hull focus, settle timing, rack-focus cutout geometry, and screen shake. |
+| `GET` | `/api/audio/mixer` | Returns 5-channel audio mixer levels, mute states, and dynamic ducking parameters. |
+| `POST` | `/api/audio/mixer` | Updates 5-channel mixer levels, mute states, and ducking parameters. |
+| `GET` | `/api/audio/ambience_presets` | Returns canonical scene ambience soundscape presets across all 6 scenes. |
+| `GET` | `/api/audio/ambience_presets/{scene}` | Returns the soundscape preset for a specific scene. |
+| `GET` | `/api/voice/clones` | Returns list of all custom voice clone profiles and F5-TTS / fallback engine readiness status. |
+| `POST` | `/api/voice/clones` | Registers or updates a custom voice clone profile. |
+| `GET` | `/api/voice/clones/{id}` | Retrieves a single voice clone profile by ID. |
+| `DELETE` | `/api/voice/clones/{id}` | Deletes a voice clone profile and its reference audio sample file from disk. |
+| `POST` | `/api/voice/clones/upload_sample` | Uploads reference audio sample (.wav/.mp3) and creates registered clone profile. |
+| `POST` | `/api/voice/clones/{id}/synthesize` | Synthesizes speech using the specified clone profile (F5-TTS or neural fallback). |
+| `POST` | `/api/voice/clones/{id}/assign` | Assigns clone profile to a character in the active series cast. |
+| `POST` | `/api/narrator/expand` | Transforms dialogue into third-person cinematic narrative prose based on scene and emotion. |
+| `GET` | `/api/narrator/settings` | Returns active narrator mode (`off`, `subtitles_only`, `full_audio`). |
+| `POST` | `/api/narrator/settings` | Updates narrator mode setting and persists to user preferences. |
+| `POST` | `/api/narrator/synthesize_full` | Synthesizes dual-voice audiobook narration audio (narrator lead-in + character speech). |
+| `GET` | `/api/user/preferences` | Retrieves unified personalized reading preferences (speed, zoom, narrator mode, favorites, audio levels). |
+| `POST` | `/api/user/preferences` | Updates and persists personalized reading preferences to `data/settings.json`. |
+| `POST` | `/api/user/favorites/{character_name}` | Toggles favorite star status for a character. |
+| `GET` | `/api/user/favorites` | Retrieves list of all user favorite characters with their voice profiles. |
+
+
 
 ---
 

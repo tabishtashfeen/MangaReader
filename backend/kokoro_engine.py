@@ -224,9 +224,20 @@ class KokoroEngine:
             finally:
                 self._download_progress["is_downloading"] = False
 
-    def synthesize(self, text: str, voice_id: str = "am_michael", speed: float = 1.0, output_dir: Optional[Path] = None, force: bool = False) -> Optional[Path]:
+    def synthesize(
+        self,
+        text: str,
+        voice_id: str = "am_michael",
+        speed: float = 1.0,
+        pitch_shift: float = 1.0,
+        director_style: Optional[str] = None,
+        intensity: float = 0.5,
+        output_dir: Optional[Path] = None,
+        force: bool = False
+    ) -> Optional[Path]:
         """
         Synchronously synthesizes speech using Kokoro ONNX model and saves to output_dir/<hash>.wav (or AUDIO_DIR).
+        Applies Kokoro Voice Director styles (Angry, Sad, Cheerful, Whispering, Shouting, Narration) and DSP pitch/gain adjustments.
         Returns the Path to the output audio file, or None if Kokoro is unavailable.
         """
         if not self.load_model():
@@ -237,8 +248,13 @@ class KokoroEngine:
         if not clean_text:
             return None
 
-        # Cache key
-        hash_key = hashlib.md5(f"kokoro|{voice_id}|{speed}|{clean_text}".encode("utf-8")).hexdigest()
+        # Resolve voice aliases (e.g., kokoro_f_1 -> af_heart)
+        from backend.voice_director import VOICE_MODEL_ALIASES, kokoro_voice_director
+        resolved_voice = VOICE_MODEL_ALIASES.get(voice_id, voice_id)
+
+        # Cache key incorporating style, pitch shift, and intensity
+        style_tag = director_style or "neutral"
+        hash_key = hashlib.md5(f"kokoro|{resolved_voice}|{speed:.2f}|{pitch_shift:.2f}|{style_tag}|{intensity:.2f}|{clean_text}".encode("utf-8")).hexdigest()
         target_dir = Path(output_dir) if output_dir else AUDIO_DIR
         target_dir.mkdir(parents=True, exist_ok=True)
         output_file = target_dir / f"kokoro_{hash_key}.wav"
@@ -248,8 +264,7 @@ class KokoroEngine:
 
         try:
             # Generate audio samples
-            # Map voice alias if needed
-            valid_voice = voice_id if any(v["id"] == voice_id for v in KOKORO_VOICES) else "am_adam"
+            valid_voice = resolved_voice if any(v["id"] == resolved_voice for v in KOKORO_VOICES) else "am_adam"
             lang = "en-gb" if valid_voice.startswith("b") else "en-us"
 
             samples, sample_rate = self._kokoro_instance.create(
@@ -259,7 +274,16 @@ class KokoroEngine:
                 lang=lang
             )
 
-            # Write WAV file
+            # Apply Voice Director DSP (pitch-shift, gain scaling, tanh soft-clipping, whisper damping)
+            samples = kokoro_voice_director.post_process_audio_samples(
+                samples=samples,
+                sample_rate=sample_rate,
+                style=style_tag,
+                pitch_shift=float(pitch_shift),
+                intensity=float(intensity)
+            )
+
+            # Write high-fidelity WAV file
             sf.write(str(output_file), samples, sample_rate)
             return output_file
         except Exception as e:

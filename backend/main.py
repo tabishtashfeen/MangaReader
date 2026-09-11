@@ -36,6 +36,25 @@ from backend.voice_registry import voice_registry, AVAILABLE_VOICES
 from backend.speech_engine import speech_engine
 from backend.motion_engine import motion_engine
 from backend.kokoro_engine import kokoro_engine
+from backend.voice_director import (
+    emotion_detector, prosody_generator, kokoro_voice_director,
+    CharacterVoiceProfile, CANONICAL_EMOTIONS, DIRECTOR_STYLES
+)
+from backend.cinematic_engine import (
+    scene_classifier, director_ai, dynamic_focus_system, CANONICAL_SCENES
+)
+from backend.audio_director import (
+    audio_director, CANONICAL_AMBIENCE_PRESETS
+)
+from backend.voice_cloner import (
+    voice_cloner, VoiceCloneProfile
+)
+from backend.narrator_engine import (
+    narrator_engine, NarratorExpansion, VALID_NARRATOR_MODES
+)
+from backend.preferences import (
+    preferences_manager, UserPreferences
+)
 
 app = FastAPI(
     title="Motion Manga AI",
@@ -196,23 +215,26 @@ def save_app_settings(settings: Dict[str, Any]):
 
 @app.get("/api/settings")
 def get_settings():
-    """Returns application-wide settings and audio/engine configurations."""
+    """Returns application-wide settings, personalized preferences, and audio/engine configurations."""
     current = load_app_settings()
     kokoro_info = kokoro_engine.get_status()
+    prefs = preferences_manager.get_preferences().to_dict()
     return {
-        "settings": current,
+        "settings": {**current, **prefs},
+        "preferences": prefs,
         "kokoro": kokoro_info
     }
 
 @app.post("/api/settings")
 def update_settings(payload: dict = Body(...)):
-    """Updates global application settings."""
+    """Updates global application settings and user preferences."""
     current = load_app_settings()
     for k in ["tts_engine", "reading_direction", "theme", "sfx_enabled", "bgm_enabled", "auto_advance_delay"]:
         if k in payload:
             current[k] = payload[k]
     save_app_settings(current)
-    return {"status": "updated", "settings": current}
+    updated_prefs = preferences_manager.update_preferences(payload)
+    return {"status": "updated", "settings": current, "preferences": updated_prefs.to_dict()}
 
 @app.get("/api/kokoro/status")
 def get_kokoro_status():
@@ -236,16 +258,57 @@ def get_characters(series_slug: Optional[str] = None):
     return voice_registry.get_all_characters(series_slug)
 
 class VoiceUpdateRequest(BaseModel):
-    voice: str
+    voice: Optional[str] = None
+    voice_model: Optional[str] = None
     pitch: Optional[str] = "+0Hz"
     rate: Optional[str] = "+0%"
+    pitch_shift: Optional[float] = None
+    speed: Optional[float] = None
+    confidence: Optional[float] = None
+    temperament: Optional[str] = None
+    description: Optional[str] = None
+    color: Optional[str] = None
     series_slug: Optional[str] = None
 
 @app.post("/api/characters/{name}/voice")
 def update_character_voice(name: str, payload: VoiceUpdateRequest):
     """Updates the voice assigned to a character and persists to series character config."""
-    voice_registry.set_character_voice(name, payload.voice, payload.pitch, payload.rate, payload.series_slug)
-    return {"status": "updated", "character": name, "voice": payload.voice}
+    target_voice = payload.voice_model or payload.voice or "am_adam"
+    voice_registry.set_character_voice(
+        name=name,
+        voice_id=target_voice,
+        pitch=payload.pitch or "+0Hz",
+        rate=payload.rate or "+0%",
+        series_slug=payload.series_slug,
+        speed=payload.speed,
+        pitch_shift=payload.pitch_shift,
+        confidence=payload.confidence
+    )
+    return {"status": "updated", "character": name, "voice": target_voice}
+
+@app.get("/api/characters/{name}/profile")
+def get_character_profile_endpoint(name: str, series_slug: Optional[str] = None):
+    """Roadmap Section 11: Returns rich CharacterVoiceProfile schema."""
+    profile = voice_registry.get_character_profile(name, series_slug)
+    return profile.to_dict()
+
+class CharacterProfileUpdateRequest(BaseModel):
+    voice_model: str
+    pitch_shift: Optional[float] = 1.0
+    speed: Optional[float] = 1.0
+    confidence: Optional[float] = 0.90
+    temperament: Optional[str] = "neutral"
+    description: Optional[str] = ""
+    color: Optional[str] = "#3b82f6"
+    series_slug: Optional[str] = None
+
+@app.post("/api/characters/{name}/profile")
+def update_character_profile_endpoint(name: str, payload: CharacterProfileUpdateRequest):
+    """Roadmap Section 11: Saves rich CharacterVoiceProfile to series characters configuration."""
+    profile_data = payload.model_dump() if hasattr(payload, "model_dump") else payload.dict()
+    profile = CharacterVoiceProfile.from_dict(name, profile_data)
+    voice_registry.set_character_profile(profile, payload.series_slug)
+    return {"status": "updated", "character": name, "profile": profile.to_dict()}
 
 class CharacterAddRequest(BaseModel):
     name: str
@@ -253,6 +316,9 @@ class CharacterAddRequest(BaseModel):
     description: Optional[str] = ""
     pitch: Optional[str] = "+0Hz"
     rate: Optional[str] = "+0%"
+    pitch_shift: Optional[float] = 1.0
+    speed: Optional[float] = 1.0
+    confidence: Optional[float] = 0.90
     color: Optional[str] = "#3b82f6"
     series_slug: Optional[str] = None
 
@@ -265,7 +331,10 @@ def add_character(payload: CharacterAddRequest):
         pitch=payload.pitch,
         rate=payload.rate,
         color=payload.color,
-        series_slug=payload.series_slug
+        series_slug=payload.series_slug,
+        speed=payload.speed or 1.0,
+        pitch_shift=payload.pitch_shift or 1.0,
+        confidence=payload.confidence or 0.90
     )
     return {"status": "added", "name": payload.name}
 
@@ -283,6 +352,77 @@ async def audition_voice(payload: AuditionRequest):
         return {"audio_url": f"/api/static/series/{rel}"}
     return {"audio_url": f"/api/static/audio/{audio_path.name}"}
 
+class EmotionDetectRequest(BaseModel):
+    text: str
+    speaker: Optional[str] = "Narrator"
+
+@app.post("/api/voice/detect_emotion")
+def detect_voice_emotion(payload: EmotionDetectRequest):
+    """Roadmap Section 10: Canonical Emotion Detection (anger, fear, shock, joy, sadness, determination, neutral + intensity)."""
+    res = emotion_detector.detect_emotion(payload.text, payload.speaker)
+    return res.to_dict()
+
+class ProsodyPreviewRequest(BaseModel):
+    text: str
+    speaker: Optional[str] = "Narrator"
+    emotion: Optional[str] = None
+    intensity: Optional[float] = None
+    series_slug: Optional[str] = None
+
+@app.post("/api/voice/prosody")
+def preview_prosody(payload: ProsodyPreviewRequest):
+    """Roadmap Section 12: Dynamic Prosody Generation matching emotion, intensity, and character profile."""
+    profile = voice_registry.get_character_profile(payload.speaker, payload.series_slug)
+    emo = payload.emotion
+    inten = payload.intensity
+    if not emo or inten is None:
+        emo_res = emotion_detector.detect_emotion(payload.text, payload.speaker)
+        emo = emo or emo_res.emotion
+        inten = inten if inten is not None else emo_res.intensity
+    prosody = prosody_generator.generate_prosody(payload.text, emo, inten, profile)
+    return {
+        "emotion": emo,
+        "intensity": inten,
+        "prosody": prosody.to_dict(),
+        "profile": profile.to_dict()
+    }
+
+@app.get("/api/voice/director_styles")
+def get_director_styles():
+    """Roadmap Section 13: Catalog of 6 native Kokoro Voice Director styles."""
+    return kokoro_voice_director.get_available_styles()
+
+class DirectedSynthesisRequest(BaseModel):
+    text: str
+    speaker: Optional[str] = "Narrator"
+    voice_id: Optional[str] = None
+    style: Optional[str] = "neutral"
+    emotion: Optional[str] = None
+    intensity: Optional[float] = 0.5
+    speed: Optional[float] = 1.0
+    pitch_shift: Optional[float] = 1.0
+    series_slug: Optional[str] = None
+
+@app.post("/api/voice/synthesize_directed")
+async def synthesize_directed_dialogue(payload: DirectedSynthesisRequest):
+    """Roadmap Section 13: Direct synthesis with Kokoro Voice Director styles and DSP."""
+    active_series = get_active_series()
+    slug = payload.series_slug or (active_series.get("slug") if active_series else None)
+    audio_path = await voice_registry.synthesize_text(
+        text=payload.text,
+        character_name=payload.speaker,
+        voice_override=payload.voice_id,
+        series_slug=slug,
+        emotion_override=payload.emotion,
+        intensity_override=payload.intensity,
+        style_override=payload.style,
+        force=True
+    )
+    if SERIES_DIR in audio_path.parents:
+        rel = audio_path.relative_to(SERIES_DIR).as_posix()
+        return {"audio_url": f"/api/static/series/{rel}", "file": audio_path.name}
+    return {"audio_url": f"/api/static/audio/{audio_path.name}", "file": audio_path.name}
+
 class EmotionPreviewRequest(BaseModel):
     text: str
     speaker: Optional[str] = "Narrator"
@@ -296,10 +436,410 @@ def preview_dialogue_emotion(payload: EmotionPreviewRequest):
         "text": payload.text,
         "speaker": payload.speaker,
         "emotion": emo_data["emotion"],
+        "intensity": emo_data.get("intensity", 0.5),
         "style": emo_data["style"],
         "pitch": meta["pitch"],
         "rate": meta["rate"],
         "ssml": ssml
+    }
+
+# ==============================================================================
+# Phase 4: Cinematic Intelligence Endpoints
+# ==============================================================================
+
+class SceneClassifyRequest(BaseModel):
+    text: str
+    visual_hints: Optional[Dict[str, Any]] = None
+    current_scene: Optional[str] = None
+
+@app.post("/api/cinematic/classify_scene")
+def classify_scene_endpoint(payload: SceneClassifyRequest):
+    """Roadmap Section 14: Classifies scene into 6 canonical scenes with confidence."""
+    res = scene_classifier.classify_dialogue(
+        text=payload.text,
+        visual_hints=payload.visual_hints,
+        current_scene=payload.current_scene
+    )
+    return res
+
+class DirectCutRequest(BaseModel):
+    scene: str
+    emotion: str
+    intensity: Optional[float] = 0.5
+    text: Optional[str] = ""
+    speaker: Optional[str] = "Narrator"
+    panel_bbox: Optional[List[float]] = None
+    bubble_bbox: Optional[List[float]] = None
+    is_first_panel: Optional[bool] = False
+    prev_speaker: Optional[str] = None
+
+@app.post("/api/cinematic/direct")
+def direct_cinematic_cut(payload: DirectCutRequest):
+    """Roadmap Section 15: Director AI generating camera style, zoom, shake, music mood, and settle timing."""
+    cut = director_ai.direct_cut(
+        scene=payload.scene,
+        emotion=payload.emotion,
+        intensity=payload.intensity or 0.5,
+        text=payload.text or "",
+        speaker=payload.speaker or "Narrator",
+        panel_bbox=payload.panel_bbox,
+        bubble_bbox=payload.bubble_bbox,
+        is_first_panel=payload.is_first_panel or False,
+        prev_speaker=payload.prev_speaker
+    )
+    return cut.to_dict()
+
+class CameraKeyframeRequest(BaseModel):
+    panel_bbox: List[float]
+    bbox: Optional[List[float]] = None
+    text: Optional[str] = ""
+    speaker: Optional[str] = "Narrator"
+    emotion: Optional[str] = "neutral"
+    intensity: Optional[float] = 0.5
+    scene: Optional[str] = None
+    audio_duration: Optional[float] = 2.5
+    prev_center: Optional[List[float]] = None
+
+@app.post("/api/cinematic/camera_keyframe")
+def compute_camera_keyframe(payload: CameraKeyframeRequest):
+    """Roadmap Section 16 & 17: Computes dynamic focus camera keyframe with settle timing."""
+    item = {
+        "panel_bbox": payload.panel_bbox,
+        "bbox": payload.bbox or payload.panel_bbox,
+        "text": payload.text or "",
+        "speaker": payload.speaker or "Narrator",
+        "emotion": payload.emotion or "neutral",
+        "intensity": payload.intensity or 0.5,
+        "scene": payload.scene,
+        "audio_duration": payload.audio_duration or 2.5
+    }
+    prev = tuple(payload.prev_center) if payload.prev_center and len(payload.prev_center) == 2 else None
+    kf = motion_engine.generate_camera_keyframes(item, prev_center=prev)
+    return kf
+
+# =========================================================================
+# Phase 5: Audio Director & Mixing Engine Endpoints
+# =========================================================================
+
+class AudioMixerUpdateRequest(BaseModel):
+    master_volume: Optional[float] = None
+    voice_volume: Optional[float] = None
+    bgm_volume: Optional[float] = None
+    ambience_volume: Optional[float] = None
+    sfx_volume: Optional[float] = None
+    master_muted: Optional[bool] = None
+    voice_muted: Optional[bool] = None
+    bgm_muted: Optional[bool] = None
+    ambience_muted: Optional[bool] = None
+    sfx_muted: Optional[bool] = None
+    ducking_enabled: Optional[bool] = None
+    ducking_attenuation_db: Optional[float] = None
+    ducking_ratio: Optional[float] = None
+    attack_ms: Optional[int] = None
+    release_ms: Optional[int] = None
+    scene_override: Optional[str] = None
+
+@app.get("/api/audio/mixer")
+def get_audio_mixer():
+    """Roadmap Section 19: Returns 5-channel audio mixer levels and dynamic ducking settings."""
+    return {
+        "status": "success",
+        "mixer": audio_director.get_mixer_config()
+    }
+
+@app.post("/api/audio/mixer")
+def update_audio_mixer(payload: AudioMixerUpdateRequest):
+    """Roadmap Section 19: Updates 5-channel mixer levels, mute states, and ducking parameters."""
+    dump_fn = getattr(payload, "model_dump", None) or payload.dict
+    updates = {k: v for k, v in dump_fn().items() if v is not None}
+
+    updated_config = audio_director.update_mixer_config(updates)
+    return {
+        "status": "success",
+        "mixer": updated_config
+    }
+
+@app.get("/api/audio/ambience_presets")
+def get_ambience_presets():
+    """Roadmap Section 18: Returns canonical scene ambience presets (Choir, Wind/Birds, Echoes, Drums, etc.)."""
+    return {
+        "status": "success",
+        "presets": audio_director.get_ambience_presets()
+    }
+
+@app.get("/api/audio/ambience_presets/{scene}")
+def get_ambience_preset_for_scene(scene: str):
+    """Roadmap Section 18: Returns the soundscape preset for a specific scene."""
+    preset = audio_director.get_preset_for_scene(scene)
+    if not preset:
+        raise HTTPException(status_code=404, detail=f"Scene preset '{scene}' not found")
+    return {
+        "status": "success",
+        "preset": preset
+    }
+
+# =========================================================================
+# Phase 6: Premium Features Endpoints (F5-TTS, AI Narrator, Personalization)
+# =========================================================================
+
+# 1. F5-TTS Voice Cloning Endpoints (Roadmap Section 20)
+
+class VoiceCloneCreateRequest(BaseModel):
+    character_name: str
+    reference_audio_path: Optional[str] = None
+    reference_text: Optional[str] = None
+    pitch_offset: Optional[float] = 1.0
+    speed: Optional[float] = 1.0
+    similarity_weight: Optional[float] = 0.85
+    base_voice_model: Optional[str] = "am_adam"
+    profile_id: Optional[str] = None
+
+class VoiceCloneSynthesizeRequest(BaseModel):
+    text: str
+    force: Optional[bool] = False
+
+class VoiceCloneAssignRequest(BaseModel):
+    character_name: Optional[str] = None
+
+@app.get("/api/voice/clones")
+def list_voice_clones():
+    """Roadmap Section 20: Returns all voice clone profiles and engine readiness status."""
+    return {
+        "status": "success",
+        "engine_status": voice_cloner.get_status(),
+        "profiles": voice_cloner.list_profiles()
+    }
+
+@app.post("/api/voice/clones")
+def create_voice_clone(payload: VoiceCloneCreateRequest):
+    """Roadmap Section 20: Registers or updates a custom voice clone profile."""
+    profile = voice_cloner.create_or_update_profile(
+        character_name=payload.character_name,
+        reference_audio_path=payload.reference_audio_path,
+        reference_text=payload.reference_text,
+        pitch_offset=payload.pitch_offset or 1.0,
+        speed=payload.speed or 1.0,
+        similarity_weight=payload.similarity_weight or 0.85,
+        base_voice_model=payload.base_voice_model or "am_adam",
+        profile_id=payload.profile_id
+    )
+    return {
+        "status": "success",
+        "profile": profile.to_dict()
+    }
+
+@app.get("/api/voice/clones/{profile_id}")
+def get_voice_clone(profile_id: str):
+    """Roadmap Section 20: Retrieves single voice clone profile by ID."""
+    profile = voice_cloner.get_profile(profile_id)
+    if not profile:
+        raise HTTPException(status_code=404, detail=f"Clone profile '{profile_id}' not found")
+    return {
+        "status": "success",
+        "profile": profile.to_dict()
+    }
+
+@app.delete("/api/voice/clones/{profile_id}")
+def delete_voice_clone(profile_id: str):
+    """Roadmap Section 20: Deletes voice clone profile and reference sample."""
+    success = voice_cloner.delete_profile(profile_id)
+    if not success:
+        raise HTTPException(status_code=404, detail=f"Clone profile '{profile_id}' not found")
+    return {
+        "status": "success",
+        "deleted_id": profile_id
+    }
+
+@app.post("/api/voice/clones/upload_sample")
+async def upload_clone_sample(
+    file: UploadFile = File(...),
+    character_name: str = Form(...),
+    reference_text: Optional[str] = Form(None),
+    base_voice_model: Optional[str] = Form("am_adam")
+):
+    """Roadmap Section 20: Uploads reference voice audio clip and registers a new clone profile."""
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Empty audio file provided")
+    profile = voice_cloner.register_sample(
+        audio_bytes=content,
+        filename=file.filename or "sample.wav",
+        character_name=character_name,
+        reference_text=reference_text,
+        base_voice_model=base_voice_model or "am_adam"
+    )
+    return {
+        "status": "success",
+        "profile": profile.to_dict(),
+        "message": f"Successfully registered voice clone sample for '{character_name}' ({profile.duration_seconds}s)"
+    }
+
+@app.post("/api/voice/clones/{profile_id}/synthesize")
+def synthesize_voice_clone(profile_id: str, payload: VoiceCloneSynthesizeRequest):
+    """Roadmap Section 20: Synthesizes dialogue speech using specified clone profile."""
+    output_path, meta = voice_cloner.synthesize(
+        text=payload.text,
+        profile_id=profile_id,
+        force=payload.force or False
+    )
+    if not output_path or not output_path.exists():
+        raise HTTPException(status_code=500, detail=meta.get("error", "Voice clone synthesis failed"))
+    rel_url = f"/data/audio/{output_path.name}"
+    return {
+        "status": "success",
+        "audio_url": rel_url,
+        "metadata": meta
+    }
+
+@app.post("/api/voice/clones/{profile_id}/assign")
+def assign_voice_clone(profile_id: str, payload: VoiceCloneAssignRequest):
+    """Roadmap Section 20: Assigns clone profile to character in series voice registry."""
+    success = voice_cloner.assign_to_character(profile_id, payload.character_name)
+    if not success:
+        raise HTTPException(status_code=400, detail="Failed to assign clone profile to character")
+    return {
+        "status": "success",
+        "message": f"Assigned clone '{profile_id}' to character '{payload.character_name}'"
+    }
+
+# 2. AI Narrator Mode Endpoints (Roadmap Section 21)
+
+class NarratorExpandRequest(BaseModel):
+    dialogue: str
+    speaker: Optional[str] = "Unknown"
+    scene: Optional[str] = "slice_of_life"
+    emotion: Optional[str] = "neutral"
+    intensity: Optional[float] = 0.5
+
+class NarratorSettingsRequest(BaseModel):
+    mode: str
+
+class NarratorSynthesizeFullRequest(BaseModel):
+    dialogue: str
+    speaker: Optional[str] = "Unknown"
+    scene: Optional[str] = "slice_of_life"
+    emotion: Optional[str] = "neutral"
+    intensity: Optional[float] = 0.5
+    character_voice: Optional[str] = "am_adam"
+    narrator_voice: Optional[str] = "am_michael"
+
+@app.post("/api/narrator/expand")
+def expand_dialogue_narrator(payload: NarratorExpandRequest):
+    """Roadmap Section 21: Enriches isolated comic dialogue into third-person cinematic prose."""
+    expansion = narrator_engine.expand_dialogue(
+        dialogue=payload.dialogue,
+        speaker=payload.speaker or "Unknown",
+        scene=payload.scene or "slice_of_life",
+        emotion=payload.emotion or "neutral",
+        intensity=payload.intensity or 0.5
+    )
+    return {
+        "status": "success",
+        "expansion": expansion.to_dict()
+    }
+
+@app.get("/api/narrator/settings")
+def get_narrator_settings():
+    """Roadmap Section 21: Returns active narrator mode settings and descriptions."""
+    return {
+        "status": "success",
+        **narrator_engine.get_settings()
+    }
+
+@app.post("/api/narrator/settings")
+def update_narrator_settings(payload: NarratorSettingsRequest):
+    """Roadmap Section 21: Updates narrator mode (off, subtitles_only, full_audio)."""
+    if payload.mode not in VALID_NARRATOR_MODES:
+        raise HTTPException(status_code=400, detail=f"Invalid mode '{payload.mode}'. Choose from {VALID_NARRATOR_MODES}")
+    new_mode = narrator_engine.set_mode(payload.mode)
+    preferences_manager.update_preferences({"narrator_mode": new_mode})
+    return {
+        "status": "success",
+        "mode": new_mode
+    }
+
+@app.post("/api/narrator/synthesize_full")
+def synthesize_full_narration_audio(payload: NarratorSynthesizeFullRequest):
+    """Roadmap Section 21: Synthesizes combined dual-voice audio (narrator lead + character dialogue)."""
+    expansion = narrator_engine.expand_dialogue(
+        dialogue=payload.dialogue,
+        speaker=payload.speaker or "Unknown",
+        scene=payload.scene or "slice_of_life",
+        emotion=payload.emotion or "neutral",
+        intensity=payload.intensity or 0.5
+    )
+    output_path, meta = narrator_engine.synthesize_full_narration(
+        expansion=expansion,
+        character_voice=payload.character_voice or "am_adam",
+        narrator_voice=payload.narrator_voice or "am_michael"
+    )
+    if not output_path or not output_path.exists():
+        raise HTTPException(status_code=500, detail=meta.get("error", "Narration synthesis failed"))
+    rel_url = f"/data/audio/{output_path.name}"
+    return {
+        "status": "success",
+        "audio_url": rel_url,
+        "expansion": expansion.to_dict(),
+        "metadata": meta
+    }
+
+# 3. Personalized Reading Experience Endpoints (Roadmap Section 22)
+
+class UserPreferencesUpdateRequest(BaseModel):
+    preferred_speed: Optional[float] = None
+    favorite_characters: Optional[List[str]] = None
+    preferred_zoom: Optional[float] = None
+    narrator_mode: Optional[str] = None
+    reading_direction: Optional[str] = None
+    theme: Optional[str] = None
+    auto_advance: Optional[bool] = None
+    auto_advance_delay: Optional[float] = None
+    vfx_enabled: Optional[bool] = None
+    default_camera_style: Optional[str] = None
+    tts_engine: Optional[str] = None
+    audio_levels: Optional[Dict[str, float]] = None
+
+@app.get("/api/user/preferences")
+def get_user_preferences():
+    """Roadmap Section 22: Returns user reading preferences, favorite characters, and audio levels."""
+    prefs = preferences_manager.get_preferences()
+    return {
+        "status": "success",
+        "preferences": prefs.to_dict()
+    }
+
+@app.post("/api/user/preferences")
+def update_user_preferences(payload: UserPreferencesUpdateRequest):
+    """Roadmap Section 22: Updates user preferences and persists to settings.json."""
+    dump_fn = getattr(payload, "model_dump", None) or payload.dict
+    updates = {k: v for k, v in dump_fn().items() if v is not None}
+    updated = preferences_manager.update_preferences(updates)
+    # Sync narrator mode if changed
+    if "narrator_mode" in updates:
+        narrator_engine.set_mode(updates["narrator_mode"])
+    return {
+        "status": "success",
+        "preferences": updated.to_dict()
+    }
+
+@app.post("/api/user/favorites/{character_name}")
+def toggle_favorite_character(character_name: str):
+    """Roadmap Section 22: Toggles favorite status for a character."""
+    is_fav, fav_list = preferences_manager.toggle_favorite(character_name)
+    return {
+        "status": "success",
+        "character_name": character_name,
+        "is_favorite": is_fav,
+        "favorites": fav_list
+    }
+
+@app.get("/api/user/favorites")
+def get_favorite_characters():
+    """Roadmap Section 22: Returns list of favorite characters with voice profile details."""
+    favorites = preferences_manager.get_favorite_profiles()
+    return {
+        "status": "success",
+        "favorites": favorites
     }
 
 @app.get("/api/chapters")
@@ -376,6 +916,16 @@ def get_chapter_details(slug: str):
                 item["camera"] = motion_engine.generate_camera_keyframes(item)
                 timeline_data.append(item)
 
+    # Check for layout cache
+    layout_data = None
+    layout_file = chapter_dir / "layout.json"
+    if layout_file.exists():
+        try:
+            with open(layout_file, "r", encoding="utf-8") as lf:
+                layout_data = json.load(lf)
+        except Exception:
+            pass
+
     # Inject reading_direction from series collection so frontend can auto-apply RTL/LTR
     reading_direction = "rtl"
     for s in get_series_collection():
@@ -390,8 +940,220 @@ def get_chapter_details(slug: str):
     return {
         **meta,
         "timeline": timeline_data,
+        "layout": layout_data,
         "reading_direction": reading_direction
     }
+
+@app.get("/api/chapters/{slug}/layout")
+def get_chapter_layout(slug: str):
+    """
+    Returns layout analysis (panels, speech bubbles, narration boxes, sfx, and reading order)
+    for all pages of the specified chapter.
+    """
+    chapter_dir = find_chapter_dir(slug)
+    if not chapter_dir or not (chapter_dir / "chapter.json").exists():
+        raise HTTPException(status_code=404, detail="Chapter not found.")
+
+    layout_file = chapter_dir / "layout.json"
+    if layout_file.exists():
+        try:
+            with open(layout_file, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+
+    from backend.layout_engine import layout_engine
+    from backend.reading_order_engine import reading_order_engine
+
+    meta_file = chapter_dir / "chapter.json"
+    with open(meta_file, "r", encoding="utf-8") as f:
+        meta = json.load(f)
+
+    reading_direction = "rtl"
+    for s in get_series_collection():
+        s_slug = s.get("slug", "")
+        if s_slug and (s_slug in slug or slug.startswith(s_slug)):
+            if s.get("reading_direction"):
+                reading_direction = s["reading_direction"]
+            elif s.get("type") in ["manhua", "manhwa", "webtoon"]:
+                reading_direction = "ltr"
+            break
+
+    pages = meta.get("pages", [])
+    chapter_layout = {
+        "slug": slug,
+        "reading_direction": reading_direction,
+        "pages": []
+    }
+
+    for p in pages:
+        p_idx = p["index"]
+        p_path = chapter_dir / "pages" / p["filename"]
+        pw = p.get("width", 800)
+        ph = p.get("height", 1200)
+
+        if p_path.exists():
+            try:
+                layout = layout_engine.detect_layout(str(p_path))
+                detected_panels = layout.get("panels", [])
+                detected_bubbles = layout.get("speech_bubbles", [])
+                detected_narration = layout.get("narration_boxes", [])
+                detected_sfx = layout.get("sfx", [])
+
+                order_info = reading_order_engine.determine_reading_order(
+                    detected_panels,
+                    detected_bubbles,
+                    narration_boxes=detected_narration,
+                    sfx=detected_sfx,
+                    reading_direction=reading_direction,
+                    img_w=pw,
+                    img_h=ph
+                )
+                chapter_layout["pages"].append({
+                    "page": p_idx,
+                    "width": pw,
+                    "height": ph,
+                    "panels": detected_panels,
+                    "speech_bubbles": detected_bubbles,
+                    "narration_boxes": detected_narration,
+                    "sfx": detected_sfx,
+                    "reading_order": {
+                        "panel_order": order_info.get("panel_order", []),
+                        "bubble_order": order_info.get("bubble_order", [])
+                    }
+                })
+            except Exception as e:
+                print(f"[Main] Layout detection error on page {p_idx}: {e}")
+
+    if chapter_layout["pages"]:
+        try:
+            with open(layout_file, "w", encoding="utf-8") as lf:
+                json.dump(chapter_layout, lf, indent=2)
+        except Exception:
+            pass
+
+    return chapter_layout
+
+# ==============================================================================
+# Phase 2: Dialogue Intelligence Endpoints
+# ==============================================================================
+
+@app.get("/api/chapters/{slug}/dialogue_graph")
+def get_chapter_dialogue_graph(slug: str):
+    """
+    Returns the BubbleFlowGraph (nodes, edges, continuity chains) for the specified chapter.
+    """
+    chapter_dir = find_chapter_dir(slug)
+    if not chapter_dir or not (chapter_dir / "chapter.json").exists():
+        raise HTTPException(status_code=404, detail="Chapter not found.")
+
+    graph_file = chapter_dir / "dialogue_graph.json"
+    if graph_file.exists():
+        try:
+            with open(graph_file, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+
+    # Generate graph dynamically from timeline if graph file not yet written
+    from backend.dialogue_engine import BubbleFlowGraph, BubbleNode
+    timeline_file = chapter_dir / "timeline.json"
+    if timeline_file.exists():
+        try:
+            with open(timeline_file, "r", encoding="utf-8") as tf:
+                timeline = json.load(tf)
+            graph = BubbleFlowGraph()
+            for idx, item in enumerate(timeline):
+                node = BubbleNode(
+                    id=idx,
+                    page=item.get("page_index", 0),
+                    panel_id=item.get("panel_index", 0),
+                    text=item.get("text", ""),
+                    bbox=item.get("bbox", [0.0, 0.0, 0.0, 0.0]),
+                    speaker=item.get("speaker", "Narrator"),
+                    speaker_confidence=item.get("speaker_confidence", 0.90),
+                    speaker_method=item.get("speaker_method", "heuristic"),
+                    order=idx,
+                    text_type=item.get("text_type", "dialogue"),
+                    confidence=item.get("confidence", 0.95)
+                )
+                graph.add_node(node)
+                if idx > 0:
+                    graph.add_edge(idx - 1, idx, relation="reading_flow")
+
+            graph_data = graph.to_dict()
+            with open(graph_file, "w", encoding="utf-8") as gf:
+                json.dump(graph_data, gf, indent=2)
+            return graph_data
+        except Exception as e:
+            print(f"[Main] Dynamic dialogue graph generation error: {e}")
+
+    return {"nodes": [], "edges": [], "total_bubbles": 0}
+
+class DialogueReconstructRequest(BaseModel):
+    bubbles: List[Dict[str, Any]]
+    reading_direction: Optional[str] = "rtl"
+
+@app.post("/api/dialogue/reconstruct")
+def reconstruct_dialogue_bubbles(payload: DialogueReconstructRequest):
+    """
+    Fuses split dialogue fragments across speech bubbles and returns reconstructed items + graph.
+    """
+    from backend.dialogue_engine import dialogue_reconstructor
+    reconstructed, graph = dialogue_reconstructor.reconstruct_bubbles(
+        payload.bubbles, reading_direction=payload.reading_direction or "rtl"
+    )
+    return {
+        "status": "success",
+        "reconstructed": reconstructed,
+        "graph": graph.to_dict()
+    }
+
+class SpeakerIdentifyRequest(BaseModel):
+    text: str
+    prev_speaker: Optional[str] = "Narrator"
+    series_slug: Optional[str] = ""
+    text_type: Optional[str] = "dialogue"
+    bubble_bbox: Optional[List[float]] = None
+    tail_vector: Optional[List[float]] = None
+    tail_direction: Optional[str] = None
+    nearby_characters: Optional[List[Dict[str, Any]]] = None
+
+@app.post("/api/dialogue/identify_speaker")
+def identify_dialogue_speaker(payload: SpeakerIdentifyRequest):
+    """
+    Determines speaker with confidence score using tails, characters, context, and turn alternation.
+    """
+    from backend.dialogue_engine import speaker_identifier
+    result = speaker_identifier.identify_speaker(
+        text=payload.text,
+        prev_speaker=payload.prev_speaker or "Narrator",
+        series_slug=payload.series_slug or "",
+        text_type=payload.text_type or "dialogue",
+        bubble_bbox=payload.bubble_bbox,
+        tail_vector=payload.tail_vector,
+        tail_direction=payload.tail_direction,
+        nearby_characters=payload.nearby_characters
+    )
+    return result
+
+class OCRCleanRequest(BaseModel):
+    text: str
+    use_llm: Optional[bool] = False
+
+@app.post("/api/dialogue/clean")
+async def clean_dialogue_text(payload: OCRCleanRequest):
+    """
+    Cleans OCR text using Azure OpenAI / OpenAI or deterministic local heuristic engine.
+    """
+    from backend.dialogue_engine import ocr_cleanup_layer
+    if payload.use_llm and ocr_cleanup_layer.is_llm_available():
+        cleaned = await ocr_cleanup_layer.clean_text_llm(payload.text)
+    else:
+        cleaned = ocr_cleanup_layer.clean_text_offline(payload.text)
+    return {"original": payload.text, "cleaned": cleaned}
+
+
 
 def natural_sort_key(s: str) -> List[Any]:
     """Natural alphanumeric sort key, so page_2 sorts before page_10."""
@@ -402,7 +1164,11 @@ class BubbleUpdateRequest(BaseModel):
     text: str
     speaker: Optional[str] = None
     emotion: Optional[str] = None
+    intensity: Optional[float] = None
+    director_style: Optional[str] = None
     style: Optional[str] = None
+    speed: Optional[float] = None
+    pitch_shift: Optional[float] = None
     resynthesize_audio: bool = True
 
 class BubbleDeleteRequest(BaseModel):
@@ -446,13 +1212,22 @@ async def update_chapter_bubble(slug: str, payload: BubbleUpdateRequest):
         target["speaker"] = payload.speaker.strip()
         target["voice"] = voice_registry.get_character_voice(target["speaker"])
 
-    # Update emotion / style
+    # Update emotion / intensity / director_style
     if payload.emotion:
         target["emotion"] = payload.emotion.strip()
-    if payload.style:
+    if payload.intensity is not None:
+        target["intensity"] = round(float(payload.intensity), 2)
+    if payload.director_style:
+        target["director_style"] = payload.director_style.strip()
+        target["style"] = payload.director_style.strip()
+    elif payload.style:
         target["style"] = payload.style.strip()
-    elif payload.emotion:
-        target["style"] = payload.emotion.strip()
+        target["director_style"] = payload.style.strip()
+
+    if payload.speed is not None:
+        target["speed"] = round(float(payload.speed), 2)
+    if payload.pitch_shift is not None:
+        target["pitch_shift"] = round(float(payload.pitch_shift), 2)
 
     # Determine series slug for audio storage
     series_slug = None
@@ -470,7 +1245,10 @@ async def update_chapter_bubble(slug: str, payload: BubbleUpdateRequest):
                 character_name=target["speaker"],
                 humanize=True,
                 series_slug=series_slug,
-                force=True
+                force=True,
+                emotion_override=target.get("emotion"),
+                intensity_override=target.get("intensity"),
+                style_override=target.get("director_style") or target.get("style")
             )
             words = len(target["text"].split())
             duration = max(1.2, words * 0.42 + 0.6)

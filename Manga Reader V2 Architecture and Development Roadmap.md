@@ -170,19 +170,19 @@ Cinema Renderer
 
 ---
 
-# Phase 1 — Manga Understanding
+# Phase 1 — Manga Understanding (COMPLETED ✅)
 
 Goal:
 
 Create reliable manga understanding.
 
-Estimated Completion:
+Status:
 
-2–4 weeks
+**COMPLETED** (Implemented in `backend/layout_engine.py`, `backend/reading_order_engine.py`, `backend/ocr_engine.py`, and `backend/ocr_cleaner.py`. Fully tested in `tests/test_phase1_manga_understanding.py`).
 
 ---
 
-## 1. Layout Detection
+## 1. Layout Detection [DONE]
 
 Detect:
 
@@ -210,7 +210,7 @@ Output:
 
 ---
 
-## 2. Reading Order Engine
+## 2. Reading Order Engine [DONE]
 
 Support:
 
@@ -238,7 +238,7 @@ Output:
 
 ---
 
-## 3. PaddleOCR Integration
+## 3. PaddleOCR Integration [DONE]
 
 Primary OCR:
 
@@ -253,9 +253,21 @@ Features:
 - Mixed-language support
 - Vertical text support
 
+Secondary OCR (Fallback):
+
+```text
+RapidOCR
+```
+
+Use only when:
+
+- PaddleOCR confidence is low
+- Quick validation is needed
+- Running on lower-end hardware
+
 ---
 
-## 4. Vertical Text Processing
+## 4. Vertical Text Processing [DONE]
 
 Detect:
 
@@ -276,7 +288,7 @@ Choose highest-confidence result.
 
 ---
 
-## 5. Character-Level Reconstruction
+## 5. Character-Level Reconstruction [DONE]
 
 Convert:
 
@@ -298,29 +310,26 @@ WHAT?
 
 ## Deliverables
 
-✓ Reliable OCR
-
-✓ Reading order
-
-✓ Vertical text support
-
-✓ Layout detection
+- [x] Reliable OCR (PaddleOCR primary + RapidOCR fallback with 3-way rotation voting)
+- [x] Reading order (Manga RTL tiers & Webtoon continuous ordering)
+- [x] Vertical text support (height > width * 1.8 gate & multi-angle voting)
+- [x] Layout detection (OpenCV panel, bubble, narration box, and SFX extraction + pluggable YOLO)
 
 ---
 
-# Phase 2 — Dialogue Intelligence
+# Phase 2 — Dialogue Intelligence (COMPLETED ✅)
 
 Goal:
 
 Convert OCR output into clean dialogue.
 
-Estimated Completion:
+Status:
 
-2–3 weeks
+**COMPLETED** (Implemented in `backend/dialogue_engine.py`, integrated into `backend/speech_engine.py` and `backend/main.py`, HUD integration in `frontend/app.js` & `frontend/index.html`. Fully tested in `tests/test_phase2_dialogue_intelligence.py`).
 
 ---
 
-## 6. Dialogue Reconstruction
+## 6. Dialogue Reconstruction [DONE]
 
 Merge:
 
@@ -343,7 +352,7 @@ I WILL NEVER FORGIVE YOU
 
 ---
 
-## 7. OCR Cleanup Layer
+## 7. OCR Cleanup Layer [DONE]
 
 Azure OpenAI prompt:
 
@@ -364,7 +373,7 @@ Correct:
 
 ---
 
-## 8. Bubble Flow Graph
+## 8. Bubble Flow Graph [DONE]
 
 Create:
 
@@ -384,7 +393,7 @@ Used for:
 
 ---
 
-## 9. Speaker Identification
+## 9. Speaker Identification [DONE]
 
 Determine speaker using:
 
@@ -406,29 +415,26 @@ Output:
 
 ## Deliverables
 
-✓ Clean dialogue
-
-✓ Better OCR quality
-
-✓ Speaker assignment
-
-✓ Dialogue graph
+- [x] Clean dialogue (OCR cleanup layer with Azure OpenAI prompt & deterministic offline repair)
+- [x] Better OCR quality (smashed word separation, punctuation repair, glyph confusions)
+- [x] Speaker assignment (multi-modal attribution with bubble tails, character proximity, context, and confidence score)
+- [x] Dialogue graph (BubbleNode DAG with reading flow, continuation, and turn transitions)
 
 ---
 
-# Phase 3 — Voice Intelligence
+# Phase 3 — Voice Intelligence (COMPLETED ✅)
 
 Goal:
 
 Leverage Kokoro to make characters sound alive.
 
-Estimated Completion:
+Status:
 
-2–3 weeks
+**COMPLETED** (Implemented in `backend/voice_director.py`, integrated into `backend/kokoro_engine.py`, `backend/voice_registry.py`, `backend/speech_engine.py`, `backend/main.py`, `frontend/app.js`, `frontend/index.html`, and `frontend/style.css`. Fully tested in `tests/test_phase3_voice_intelligence.py`).
 
 ---
 
-## 10. Emotion Detection
+## 10. Emotion Detection [DONE]
 
 Detect:
 
@@ -453,7 +459,7 @@ Output:
 
 ---
 
-## 11. Character Voice Profiles
+## 11. Character Voice Profiles [DONE]
 
 Example:
 
@@ -468,13 +474,13 @@ Example:
 
 ---
 
-## 12. Prosody Generation
+## 12. Prosody Generation [DONE]
 
 Feed dynamic pacing and emotional markers into Kokoro to ensure natural delivery, matching the intensity of the scene and the detected emotion.
 
 ---
 
-## 13. Kokoro Voice Director
+## 13. Kokoro Voice Director [DONE]
 
 Manage audio synthesis natively:
 
@@ -489,29 +495,26 @@ Manage audio synthesis natively:
 
 ## Deliverables
 
-✓ Human-like speech
-
-✓ Emotional delivery
-
-✓ Character consistency
-
-✓ Native Kokoro integration
+- [x] Human-like speech (Kokoro Voice Director with 6 stylistic directorships: Angry, Sad, Cheerful, Whispering, Shouting, Narration)
+- [x] Emotional delivery (EmotionDetector: 7 canonical emotions & continuous intensity scoring 0.0-1.0)
+- [x] Character consistency (CharacterVoiceProfile: voice_model, pitch_shift, speed, confidence)
+- [x] Native Kokoro integration (Dynamic ProsodyGenerator & NumPy waveform DSP post-processing)
 
 ---
 
-# Phase 4 — Cinematic Intelligence
+# Phase 4 — Cinematic Intelligence (COMPLETED ✅)
 
 Goal:
 
 Make the reader feel directed.
 
-Estimated Completion:
+Status:
 
-3–4 weeks
+**COMPLETED** (Implemented in `backend/cinematic_engine.py`, integrated into `backend/motion_engine.py`, `backend/speech_engine.py`, `backend/main.py`, `frontend/audio_manager.js`, `frontend/app.js`, `frontend/index.html`, and `frontend/style.css`. Fully tested in `tests/test_phase4_cinematic_intelligence.py`).
 
 ---
 
-## 14. Scene Classification
+## 14. Scene Classification [DONE]
 
 Detect:
 
@@ -526,7 +529,7 @@ Slice of Life
 
 ---
 
-## 15. Director AI
+## 15. Director AI [DONE]
 
 Input:
 
@@ -549,7 +552,7 @@ Output:
 
 ---
 
-## 16. Dynamic Focus System
+## 16. Dynamic Focus System [DONE]
 
 Add:
 
@@ -559,7 +562,7 @@ Add:
 
 ---
 
-## 17. Voice-Synchronized Camera
+## 17. Voice-Synchronized Camera [DONE]
 
 Pipeline:
 
@@ -583,47 +586,46 @@ Move Camera
 
 ## Deliverables
 
-✓ Cinematic presentation
-
-✓ Dynamic camera
-
-✓ Better immersion
+- [x] Cinematic presentation (Scene classification across 6 canonical scenes: Battle, Forest, Dungeon, Church, Royal Hall, Slice of Life)
+- [x] Dynamic camera (Director AI with fast_zoom, slow_pan, dramatic_dolly, whip_pan, establishing + dynamic zoom & screen shake)
+- [x] Voice-Synchronized Camera (Choreographed pipeline: Move Camera -> Dynamic Settle -> Speak)
+- [x] Dynamic focus system (Rack focus cutouts, safe padding bounds, and distance delta travel settle timing)
 
 ---
 
-# Phase 5 — Audio Director
+# Phase 5 — Audio Director (COMPLETED ✅)
 
 Goal:
 
 Adaptive soundtrack and ambience.
 
-Estimated Completion:
+Status:
 
-2 weeks
+**COMPLETED** (Implemented in `backend/audio_director.py`, `frontend/audio_manager.js`, `frontend/index.html`, `frontend/style.css`, and `frontend/app.js`. Fully tested in `tests/test_phase5_audio_director.py`).
 
 ---
 
-## 18. Scene-Based Ambience
+## 18. Scene-Based Ambience [DONE]
 
 Examples:
 
 ```text
 Church
-→ Choir
+→ Choir (Resonant dual-formant vocal vowels)
 
 Forest
-→ Wind + Birds
+→ Wind + Birds (Pink noise gusts + FM bird calls)
 
 Dungeon
-→ Echoes
+→ Echoes (Cavern drone + resonant water droplets)
 
 Battle
-→ Drums + Impacts
+→ Drums + Impacts (Downward swept war drums + taiko pulses)
 ```
 
 ---
 
-## 19. Audio Mixing Engine
+## 19. Audio Mixing Engine [DONE]
 
 Channels:
 
@@ -640,7 +642,7 @@ Automatic ducking:
 ```text
 Voice active
 ↓
-Lower music
+Lower BGM & Ambience (-14dB / 25%)
 ↓
 Restore after speech
 ```
@@ -649,33 +651,38 @@ Restore after speech
 
 ## Deliverables
 
-✓ Dynamic ambience
+- [x] Dynamic ambience (Procedural soundscapes across all 6 scenes: Church choir, Forest wind/birds, Cavern echoes, War drums, Chamber strings, Acoustic warmth)
+- [x] Combat SFX (Dedicated SFX bus with sword clash, shield slam, explosion, divine chime, and whoosh)
+- [x] Scene-aware sound (Adaptive soundscape transitions with manual override selector)
+- [x] Audio Mixing Engine (5 discrete buses: Master, Voice, BGM, Ambience, Combat SFX with studio fader console)
+- [x] Automatic dynamic ducking (Concurrent BGM + Ambience attenuation during spoken dialogue with smooth linear ramps)
 
-✓ Combat SFX
-
-✓ Scene-aware sound
 
 ---
 
-# Phase 6 — Premium Features
+# Phase 6 — Premium Features (COMPLETED ✅)
 
 Goal:
 
 Create a next-generation motion comic platform.
 
-Estimated Completion:
+Status:
 
-Ongoing
-
----
-
-## 20. F5-TTS Voice Cloning
-
-Evaluate and implement premium cloning for ultra-accurate character voices.
+**COMPLETED** (Implemented in `backend/voice_cloner.py`, `backend/narrator_engine.py`, `backend/preferences.py`, `backend/main.py`, `frontend/index.html`, `frontend/style.css`, and `frontend/app.js`. Fully tested in `tests/test_phase6_premium_features.py`).
 
 ---
 
-## 21. AI Narrator Mode
+## 20. F5-TTS Voice Cloning [DONE]
+
+Evaluate and implement premium cloning for ultra-accurate character voices:
+- Hybrid zero-shot adapter architecture with reference sample management (3–15s WAV/MP3 clips)
+- Reference audio transcript alignment and fine-grained pitch/speed offsets
+- Seamless neural fallback to conditioned Kokoro-82M / Edge-TTS for 100% offline stability and zero-GPU environments
+- Studio modal UI (`#modal-voice-clone`) for audio clip recording/upload, audition playback, and cast assignments
+
+---
+
+## 21. AI Narrator Mode [DONE]
 
 Convert:
 
@@ -692,19 +699,48 @@ Lord Edvan's voice echoed through the hall.
 "Leave immediately."
 ```
 
+- Dynamic contextual framing engine generating third-person narrative prose tailored to active canonical scene (`battle`, `forest`, `dungeon`, `church`, `royal_hall`, `slice_of_life`) and character emotion/intensity
+- 3 toggleable narrator reader modes: `off`, `subtitles_only`, and `full_audio`
+- Dual-voice synthesis coordinator chaining narrator lead prose with character spoken dialogue
+
 ---
 
-## 22. Personalized Reading Experience
+## 22. Personalized Reading Experience [DONE]
 
-Store:
+Store and synchronize user reading preferences:
 
 ```json
 {
   "preferred_speed": 1.1,
-  "favorite_characters": [],
-  "preferred_zoom": 1.4
+  "favorite_characters": ["Elma", "Lucia"],
+  "preferred_zoom": 1.4,
+  "narrator_mode": "subtitles_only",
+  "reading_direction": "rtl",
+  "theme": "theme-midnight",
+  "auto_advance": true,
+  "auto_advance_delay": 3.0,
+  "vfx_enabled": true,
+  "audio_levels": {
+    "master": 0.9,
+    "voice": 1.0,
+    "bgm": 0.4,
+    "ambience": 0.5,
+    "sfx": 0.7
+  }
 }
 ```
+
+- Centralized `UserPreferences` schema persisted in `data/settings.json`
+- Reader automatically applies `preferred_speed` to speech playback and `preferred_zoom` to camera framing
+- Favorite characters highlighted with interactive golden star badges (`⭐`) across Subtitle HUD, popover chips, and Cast Studio
+
+---
+
+## Deliverables
+
+- [x] Voice Cloning (F5-TTS architecture with reference sample registration, clone profile CRUD, and hybrid neural fallback)
+- [x] AI Narrator Mode (Scene & emotion contextual prose expansion, HUD subtitle integration, dual-voice audiobook synthesis)
+- [x] Personalized Reading Experience (Preferred speed, preferred zoom, favorite characters, and audio level persistence)
 
 ---
 

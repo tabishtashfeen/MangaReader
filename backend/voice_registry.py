@@ -11,6 +11,11 @@ from backend.config import (
 )
 
 from backend.kokoro_engine import kokoro_engine, KOKORO_VOICES
+from backend.voice_director import (
+    CharacterVoiceProfile, EmotionResult, ProsodyConfig,
+    emotion_detector, prosody_generator, kokoro_voice_director,
+    CANONICAL_EMOTIONS, DIRECTOR_STYLES, VOICE_MODEL_ALIASES
+)
 
 # Curated list of high-quality Kokoro-82M ONNX open-weight neural voices (Active Default)
 AVAILABLE_VOICES = [
@@ -245,124 +250,158 @@ class VoiceRegistry:
             return "am_michael"
         return "am_adam"
 
-    def set_character_voice(self, name: str, voice_id: str, pitch: str = "+0Hz", rate: str = "+0%", series_slug: Optional[str] = None):
+    def get_character_profile(self, name: str, series_slug: Optional[str] = None) -> CharacterVoiceProfile:
+        """Roadmap Section 11: Returns validated CharacterVoiceProfile for character."""
+        chars = self.get_all_characters(series_slug)
+        for char_name, data in chars.items():
+            if char_name.lower() == name.lower():
+                return CharacterVoiceProfile.from_dict(char_name, data)
+        # Default voice resolution
+        fallback_voice = self.get_character_voice(name)
+        return CharacterVoiceProfile(
+            name=name,
+            voice_model=fallback_voice,
+            pitch_shift=1.0,
+            speed=1.0,
+            confidence=0.85,
+            temperament="neutral",
+            description=f"Cast member: {name}"
+        )
+
+    def set_character_profile(self, profile: CharacterVoiceProfile, series_slug: Optional[str] = None):
+        """Roadmap Section 11: Saves CharacterVoiceProfile to series character config."""
+        if series_slug and series_slug != self.current_series_slug:
+            self.load_characters(series_slug)
+        self.characters[profile.name] = profile.to_dict()
+        self.save_characters(series_slug)
+
+    def set_character_voice(
+        self,
+        name: str,
+        voice_id: str,
+        pitch: str = "+0Hz",
+        rate: str = "+0%",
+        series_slug: Optional[str] = None,
+        speed: Optional[float] = None,
+        pitch_shift: Optional[float] = None,
+        confidence: Optional[float] = None
+    ):
         if series_slug and series_slug != self.current_series_slug:
             self.load_characters(series_slug)
 
-        if name in self.characters:
-            self.characters[name]["voice"] = voice_id
-            self.characters[name]["pitch"] = pitch
-            self.characters[name]["rate"] = rate
-        else:
-            self.characters[name] = {
-                "voice": voice_id,
-                "description": f"Cast member: {name}",
-                "pitch": pitch,
-                "rate": rate,
-                "aggression": 0.5,
-                "confidence": 0.8,
-                "temperament": "neutral",
-                "color": "#10b981"
-            }
+        char_data = self.characters.get(name, {
+            "description": f"Cast member: {name}",
+            "color": "#10b981",
+            "temperament": "neutral"
+        })
+
+        char_data["voice"] = voice_id
+        char_data["voice_model"] = voice_id
+        char_data["pitch"] = pitch
+        char_data["rate"] = rate
+        if speed is not None:
+            char_data["speed"] = round(float(speed), 2)
+        if pitch_shift is not None:
+            char_data["pitch_shift"] = round(float(pitch_shift), 2)
+        if confidence is not None:
+            char_data["confidence"] = round(float(confidence), 2)
+
+        self.characters[name] = char_data
         self.save_characters(series_slug)
 
-    def add_character(self, name: str, voice_id: str, description: str = "", pitch: str = "+0Hz", rate: str = "+0%", color: str = "#3b82f6", series_slug: Optional[str] = None):
+    def add_character(self, name: str, voice_id: str, description: str = "", pitch: str = "+0Hz", rate: str = "+0%", color: str = "#3b82f6", series_slug: Optional[str] = None, speed: float = 1.0, pitch_shift: float = 1.0, confidence: float = 0.90):
         if series_slug and series_slug != self.current_series_slug:
             self.load_characters(series_slug)
         self.characters[name] = {
             "voice": voice_id,
+            "voice_model": voice_id,
             "description": description or f"Cast member: {name}",
             "pitch": pitch,
             "rate": rate,
+            "speed": speed,
+            "pitch_shift": pitch_shift,
             "aggression": 0.5,
-            "confidence": 0.8,
+            "confidence": confidence,
             "temperament": "neutral",
             "color": color
         }
         self.save_characters(series_slug)
 
     # =========================================================================
-    # Roadmap 1.1 Emotion-Based Dialogue Delivery & Azure Voice Styles
+    # Roadmap Phase 3 Section 10: Canonical Emotion Detection (7 Emotions + Intensity)
     # =========================================================================
 
     def detect_emotion(self, text: str, character_name: str = "") -> Dict[str, Any]:
         """
-        Infers emotional state and appropriate Azure style / prosody shifts.
-        Returns:
-            emotion: 'angry', 'shock', 'fear', 'sad', 'excited', 'whisper', 'solemn', 'neutral'
-            pitch_shift_pct: int
-            rate_shift_pct: int
-            style: Azure express-as style string (or empty)
+        Roadmap Section 10: Detects canonical 7 emotions (anger, fear, shock, joy, sadness, determination, neutral)
+        with intensity score (0.0 to 1.0) and translates to prosody and Azure express-as styles.
         """
+        emo_res = emotion_detector.detect_emotion(text, character_name)
+        canonical = emo_res.emotion
+        intensity = emo_res.intensity
+
+        # Map canonical emotions to Azure styles & pitch/rate shifts
+        style_map = {
+            "anger": "angry",
+            "shock": "excited",
+            "fear": "terrified",
+            "joy": "cheerful",
+            "sadness": "sad",
+            "determination": "excited",
+            "neutral": ""
+        }
+
+        # Check for inner thoughts whisper
         t = text.strip()
+        is_inner = (t.startswith("(") and t.endswith(")")) or (t.startswith("[") and t.endswith("]"))
+        style = "whispering" if is_inner else style_map.get(canonical, "")
+
+        # Compute pitch/rate shift percentages scaled by intensity
+        if canonical == "anger":
+            p_shift = int(14 * intensity)
+            r_shift = int(10 * intensity)
+        elif canonical == "shock":
+            p_shift = int(16 * intensity)
+            r_shift = int(12 * intensity)
+        elif canonical == "fear":
+            p_shift = int(10 * intensity)
+            r_shift = int(8 * intensity)
+        elif canonical == "sadness":
+            p_shift = -int(12 * intensity)
+            r_shift = -int(14 * intensity)
+        elif canonical == "joy":
+            p_shift = int(10 * intensity)
+            r_shift = int(10 * intensity)
+        elif canonical == "determination":
+            p_shift = int(4 * intensity)
+            r_shift = int(6 * intensity)
+        else:
+            p_shift = 0
+            r_shift = 0
+
+        if is_inner:
+            p_shift = -4
+            r_shift = -8
+
+        # For backwards compatibility with legacy tests (test_cinematic_reader)
         lower = t.lower()
-        upper = t.upper()
-        words = set(re.findall(r'\b[A-Za-z]+\b', upper))
+        legacy_emotion = canonical
+        if canonical == "anger":
+            legacy_emotion = "angry"
+        if is_inner:
+            legacy_emotion = "whisper"
+        elif character_name == "Narrator" and any(w in lower for w in ["in this world", "at the age of", "chapter", "divine light", "decree"]):
+            legacy_emotion = "solemn"
+            style = "narration-professional"
 
-        # 1. Internal monologue / thoughts in parentheses -> Whisper
-        if (t.startswith("(") and t.endswith(")")) or (t.startswith("[") and t.endswith("]")):
-            return {
-                "emotion": "whisper",
-                "pitch_shift_pct": -4,
-                "rate_shift_pct": -8,
-                "style": "whispering"
-            }
-
-        # 2. Angry / Shouting decree (all caps or exclamation with aggressive words)
-        angry_lexicon = {"KILL", "DIE", "BASTARD", "TRASH", "DISGRACE", "UNFORGIVABLE", "FOOL", "COWARD", "INSOLENT", "WEAKLING", "CURSE", "DAMN", "SHUT"}
-        if (words & angry_lexicon) or (t.count("!") >= 2 and upper == t and len(t) > 6):
-            return {
-                "emotion": "angry",
-                "pitch_shift_pct": 14,
-                "rate_shift_pct": 8,
-                "style": "angry"
-            }
-
-        # 3. Shock / Disbelief ("What?!", "Impossible!", "How can this be?!")
-        shock_lexicon = {"IMPOSSIBLE", "WHAT", "HOW", "NO WAY", "CREST", "APPEARING", "CANNOT BE"}
-        if ("?!" in t or "!?" in t) or ("WHAT?!" in upper) or (words & shock_lexicon and ("?" in t or "!" in t)):
-            return {
-                "emotion": "shock",
-                "pitch_shift_pct": 16,
-                "rate_shift_pct": 12,
-                "style": "excited"
-            }
-
-        # 4. Fear / Despair / Sadness ("Please save me...", "I've lost everything...")
-        sad_lexicon = {"LOST", "EVERYTHING", "SAVE", "PLEASE", "WHY", "ALONE", "FORGIVE", "CRY", "TEARS", "AFRAID", "SCARED", "MOMMY", "FATHER"}
-        if "..." in t and (words & sad_lexicon or "lost everything" in lower):
-            return {
-                "emotion": "sad",
-                "pitch_shift_pct": -10,
-                "rate_shift_pct": -14,
-                "style": "sad"
-            }
-
-        # 5. Excited / Shonen Determination / Spell activation
-        excited_lexicon = {"WATCH", "UNRIVALED", "PINNACLE", "STRONGEST", "INVINCIBLE", "COME ON", "LET'S GO", "CHARGE", "STRIKE"}
-        if ("!" in t and (words & excited_lexicon or "just watch" in lower)):
-            return {
-                "emotion": "excited",
-                "pitch_shift_pct": 10,
-                "rate_shift_pct": 10,
-                "style": "cheerful"
-            }
-
-        # 6. Solemn Ceremony / Narrator Lore
-        if character_name == "Narrator" or any(w in lower for w in ["in this world", "at the age of", "chapter", "divine light", "decree"]):
-            return {
-                "emotion": "solemn",
-                "pitch_shift_pct": -2,
-                "rate_shift_pct": -4,
-                "style": "narration-professional"
-            }
-
-        # 7. Default Neutral
         return {
-            "emotion": "neutral",
-            "pitch_shift_pct": 0,
-            "rate_shift_pct": 0,
-            "style": ""
+            "emotion": legacy_emotion,
+            "canonical_emotion": canonical,
+            "intensity": intensity,
+            "pitch_shift_pct": p_shift,
+            "rate_shift_pct": r_shift,
+            "style": style,
+            "rationale": emo_res.rationale
         }
 
     def _format_punctuated_breaks(self, text: str) -> str:
@@ -492,9 +531,20 @@ class VoiceRegistry:
         }
         return ssml, meta
 
-    async def synthesize_text(self, text: str, character_name: str, voice_override: str = None, humanize: bool = True, series_slug: Optional[str] = None, force: bool = False) -> Path:
+    async def synthesize_text(
+        self,
+        text: str,
+        character_name: str,
+        voice_override: str = None,
+        humanize: bool = True,
+        series_slug: Optional[str] = None,
+        force: bool = False,
+        emotion_override: Optional[str] = None,
+        intensity_override: Optional[float] = None,
+        style_override: Optional[str] = None
+    ) -> Path:
         """
-        Synthesizes text using Kokoro-82M ONNX TTS engine (always used).
+        Synthesizes text using Kokoro-82M ONNX TTS engine with Phase 3 Voice Director & Prosody Generator.
         Gracefully falls back to Edge-TTS only if Kokoro encounters an unrecoverable error.
         Audio is stored in the series audio folder (data/series/<series_slug>/audio/) or AUDIO_DIR.
         """
@@ -508,20 +558,34 @@ class VoiceRegistry:
         target_dir = get_series_audio_dir(series_slug) if series_slug else AUDIO_DIR
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        # 1. Kokoro TTS primary dispatch (Always map to Kokoro)
-        kokoro_voice_id = raw_voice_id if any(v["id"] == raw_voice_id for v in AVAILABLE_VOICES) else EDGE_TO_KOKORO.get(raw_voice_id, "am_adam")
+        # 1. Resolve character profile & dynamic prosody
+        profile = self.get_character_profile(character_name, series_slug)
+        emo_data = self.detect_emotion(text, character_name)
+        active_emotion = emotion_override or emo_data["emotion"]
+        active_intensity = intensity_override if intensity_override is not None else emo_data.get("intensity", 0.5)
 
-        # Parse speed/rate if specified
-        char_data = self.characters.get(character_name, {})
-        rate_str = char_data.get("rate", "+0%")
-        speed = 1.0
-        try:
-            rate_pct = int(rate_str.rstrip("%"))
-            speed = max(0.6, min(1.8, 1.0 + (rate_pct / 100.0)))
-        except Exception:
-            pass
+        prosody = prosody_generator.generate_prosody(
+            text=text,
+            emotion=active_emotion,
+            intensity=active_intensity,
+            profile=profile
+        )
 
-        kokoro_file = kokoro_engine.synthesize(text=text, voice_id=kokoro_voice_id, speed=speed, output_dir=target_dir, force=force)
+        active_style = style_override or prosody.director_style
+
+        # Kokoro TTS primary dispatch (Always map to Kokoro)
+        kokoro_voice_id = raw_voice_id if any(v["id"] == raw_voice_id for v in AVAILABLE_VOICES) else EDGE_TO_KOKORO.get(raw_voice_id, profile.voice_model or "am_adam")
+
+        kokoro_file = kokoro_engine.synthesize(
+            text=text,
+            voice_id=kokoro_voice_id,
+            speed=prosody.speed,
+            pitch_shift=prosody.pitch_shift,
+            director_style=active_style,
+            intensity=active_intensity,
+            output_dir=target_dir,
+            force=force
+        )
         if kokoro_file and kokoro_file.exists() and kokoro_file.stat().st_size > 500:
             return kokoro_file
 

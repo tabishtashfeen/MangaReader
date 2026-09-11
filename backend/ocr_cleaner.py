@@ -48,11 +48,20 @@ KNOWN_SFX = {
     "DON", "DODODO", "SHING", "CLIK", "CLAK", "PSSH", "FWIP", "WHAM", "BWAA", "ZAP"
 }
 
+def is_vertical_aspect(width: float, height: float) -> bool:
+    """
+    Roadmap Section 4: Vertical Text Detection
+    Checks if bounding box height exceeds width * 1.8.
+    """
+    if width <= 0:
+        return False
+    return (height / float(width)) > 1.8
+
 def detect_bubble_orientation(xmin: float, ymin: float, xmax: float, ymax: float, text: str = "") -> str:
     """
     Determines whether a bounding box represents vertical or horizontal text.
-    In manga, vertical dialogue bubbles have an aspect ratio height:width >= 1.25,
-    or consist of single-character stacked vertical columns.
+    In manga, vertical dialogue bubbles have an aspect ratio height > width * 1.8
+    (or height:width >= 1.25 for multi-line columns), or consist of single-character stacked vertical columns.
     """
     w = max(1.0, xmax - xmin)
     h = max(1.0, ymax - ymin)
@@ -64,7 +73,7 @@ def detect_bubble_orientation(xmin: float, ymin: float, xmax: float, ymax: float
         if len(lines) >= 2 and (sum(len(l) for l in lines) / len(lines)) <= 2.5:
             return "vertical"
 
-    if h >= w * 1.25:
+    if is_vertical_aspect(w, h) or h >= w * 1.25:
         return "vertical"
     return "horizontal"
 
@@ -72,7 +81,8 @@ def reconstruct_vertical_lines(lines: List[str]) -> str:
     """
     Character-Level & Columnar Vertical Reconstruction:
     - Normalizes vertical/fullwidth punctuation (！, ？, …, ー, ⋮, ｜).
-    - Detects single-character vertical stacks and syllables.
+    - Detects single-character vertical stacks and syllables (e.g. W, H, A, T, ? -> WHAT?).
+    - Preserves trailing sentence punctuation (!, ?, ., ...) across word segmentation.
     - CJK-aware: joins CJK ideograms without spaces, Latin words with proper spacing.
     - Handles word-hyphen breaks across vertical line breaks (e.g. 'UN-' + 'FORGIVABLE').
     """
@@ -129,14 +139,23 @@ def reconstruct_vertical_lines(lines: List[str]) -> str:
             words.append(current_word)
 
         reconstructed = " ".join(words)
-        # Re-segment if single-character stack glued multiple words
+        # Re-segment if single-character stack glued multiple words without losing punctuation
         tokens = reconstructed.split()
         final_tokens = []
         for tok in tokens:
-            if len(tok) >= 6 and tok.upper() not in COMMON_ENGLISH_WORDS:
-                segs = wordsegment.segment(tok)
+            trailing_punc = ""
+            punc_match = re.search(r'([.!?,\-~]+)$', tok)
+            if punc_match:
+                trailing_punc = punc_match.group(1)
+                base_tok = tok[:-len(trailing_punc)]
+            else:
+                base_tok = tok
+
+            if len(base_tok) >= 6 and base_tok.upper() not in COMMON_ENGLISH_WORDS:
+                segs = wordsegment.segment(base_tok)
                 if len(segs) > 1:
-                    final_tokens.append(" ".join(segs).upper() if tok.isupper() else " ".join(segs))
+                    seg_joined = " ".join(segs).upper() if base_tok.isupper() else " ".join(segs)
+                    final_tokens.append(f"{seg_joined}{trailing_punc}")
                     continue
             final_tokens.append(tok)
         return " ".join(final_tokens)

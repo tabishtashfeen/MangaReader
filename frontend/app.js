@@ -102,6 +102,7 @@ class MotionMangaApp {
     this.applySavedTheme();
     this.bindEvents();
     this.initKokoroStatus();
+    this.initPhase6Features();
   }
 
   escapeHtml(str) {
@@ -138,6 +139,9 @@ class MotionMangaApp {
     this.speakerAvatar = document.getElementById("speaker-avatar");
     this.speakerName = document.getElementById("speaker-name");
     this.speakerRole = document.getElementById("speaker-role");
+    this.speakerConfidenceBadge = document.getElementById("speaker-confidence-badge");
+    this.speakerEmotionBadge = document.getElementById("speaker-emotion-badge");
+    this.sceneMoodBadge = document.getElementById("scene-mood-badge");
     this.subtitleText = document.getElementById("dialogue-subtitle-text");
     this.equalizer = document.getElementById("equalizer");
     this.timeCounter = document.getElementById("time-counter");
@@ -711,45 +715,9 @@ class MotionMangaApp {
       });
     }
 
-    // Audio Mixer Modal Events
-    if (this.btnOpenMixer) {
-      this.btnOpenMixer.addEventListener("click", () => this.modalMixer.classList.add("open"));
-      this.btnCloseMixer.addEventListener("click", () => this.modalMixer.classList.remove("open"));
-      this.btnDoneMixer.addEventListener("click", () => this.modalMixer.classList.remove("open"));
+    // Audio Mixer Modal Events (Phase 5)
+    this.initAudioMixer();
 
-      this.sliderVolMaster.addEventListener("input", (e) => {
-        const val = e.target.value;
-        this.valVolMaster.textContent = `${val}%`;
-        if (window.audioManager) window.audioManager.setMasterVolume(val / 100);
-      });
-      this.sliderVolDialogue.addEventListener("input", (e) => {
-        const val = e.target.value;
-        this.valVolDialogue.textContent = `${val}%`;
-        if (window.audioManager) window.audioManager.setDialogueVolume(val / 100);
-      });
-      this.sliderVolBgm.addEventListener("input", (e) => {
-        const val = e.target.value;
-        this.valVolBgm.textContent = `${val}%`;
-        if (window.audioManager) window.audioManager.setBgmVolume(val / 100);
-      });
-      if (this.sliderVolAmbience) {
-        this.sliderVolAmbience.addEventListener("input", (e) => {
-          const val = e.target.value;
-          this.valVolAmbience.textContent = `${val}%`;
-          if (window.audioManager) window.audioManager.setAmbienceVolume(val / 100);
-        });
-      }
-      this.sliderVolSfx.addEventListener("input", (e) => {
-        const val = e.target.value;
-        this.valVolSfx.textContent = `${val}%`;
-        if (window.audioManager) window.audioManager.setSfxVolume(val / 100);
-      });
-
-      this.btnTestSfx.addEventListener("click", () => {
-        if (window.audioManager) window.audioManager.playShieldSlam();
-        if (window.parallaxVFX) window.parallaxVFX.triggerComicSFX("*SHIELD SLAM!*", 0.5, 0.45, "#3b82f6");
-      });
-    }
 
     // Fullscreen Controls
     if (this.btnFullscreen) {
@@ -815,19 +783,23 @@ class MotionMangaApp {
       });
     }
 
-    // Audio Player Events with Audio Ducking
+    // Audio Player Events with Audio Ducking & Voice Bus Routing (Phase 5)
     this.audioPlayer.addEventListener("ended", () => {
-      if (window.audioManager) window.audioManager.duckBGM(false);
+      if (window.audioManager) window.audioManager.duckAudio(false);
       this.onAudioEnded();
     });
     this.audioPlayer.addEventListener("play", () => {
       this.equalizer.classList.add("playing");
-      if (window.audioManager) window.audioManager.duckBGM(true);
+      if (window.audioManager) {
+        window.audioManager.connectVoiceElement(this.audioPlayer);
+        window.audioManager.duckAudio(true);
+      }
     });
     this.audioPlayer.addEventListener("pause", () => {
       this.equalizer.classList.remove("playing");
-      if (window.audioManager) window.audioManager.duckBGM(false);
+      if (window.audioManager) window.audioManager.duckAudio(false);
     });
+
 
     // Timeline Track Click
     this.timelineTrack.addEventListener("click", (e) => {
@@ -1334,6 +1306,72 @@ class MotionMangaApp {
     this.speakerAvatar.textContent = item.speaker.slice(0, 2).toUpperCase();
     this.speakerAvatar.style.background = speakerData.color || "linear-gradient(135deg, #2563eb, #3b82f6)";
 
+    // Update Speaker Attribution Confidence
+    if (this.speakerConfidenceBadge) {
+      if (item.speaker_confidence !== undefined && item.speaker !== "Narrator") {
+        const pct = Math.round((item.speaker_confidence || 0.9) * 100);
+        this.speakerConfidenceBadge.textContent = `${pct}% Conf`;
+        this.speakerConfidenceBadge.title = `AI Attribution: ${item.speaker_method || 'context'}`;
+        this.speakerConfidenceBadge.style.display = "inline-flex";
+      } else {
+        this.speakerConfidenceBadge.style.display = "none";
+      }
+    }
+
+    // Update Phase 3 Emotion & Intensity Badge
+    if (this.speakerEmotionBadge) {
+      const activeEmo = (item.emotion || "").toLowerCase();
+      if (activeEmo && activeEmo !== "neutral") {
+        const emoIcons = {
+          "anger": "🔥",
+          "shock": "⚡",
+          "fear": "😨",
+          "joy": "✨",
+          "sadness": "💧",
+          "determination": "🛡️",
+          "whispering": "🤫",
+          "shouting": "📢",
+          "narration": "📖"
+        };
+        const icon = emoIcons[activeEmo] || "🎭";
+        const intenText = item.intensity !== undefined ? ` (${Math.round(item.intensity * 100)}%)` : "";
+        this.speakerEmotionBadge.textContent = `${icon} ${activeEmo.charAt(0).toUpperCase() + activeEmo.slice(1)}${intenText}`;
+        this.speakerEmotionBadge.className = `speaker-emotion-badge emotion-${activeEmo}`;
+        this.speakerEmotionBadge.style.display = "inline-flex";
+      } else {
+        this.speakerEmotionBadge.style.display = "none";
+      }
+    }
+
+    // Update Phase 4 Scene Mood Badge
+    if (this.sceneMoodBadge) {
+      const activeScene = (item.scene || (item.director_cut && item.director_cut.scene) || "royal_hall").toLowerCase();
+      const sceneIcons = {
+        "battle": "⚔️",
+        "church": "⛪",
+        "forest": "🌲",
+        "dungeon": "🕯️",
+        "royal_hall": "🏛️",
+        "slice_of_life": "☕"
+      };
+      const icon = sceneIcons[activeScene] || "🎬";
+      const sceneName = activeScene.replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase());
+      this.sceneMoodBadge.textContent = `${icon} ${sceneName}`;
+      this.sceneMoodBadge.className = `scene-mood-badge scene-${activeScene}`;
+      this.sceneMoodBadge.style.display = "inline-flex";
+    }
+
+    // Update Phase 6 Favorite Star on Speaker Card
+    const btnFavSpeaker = document.getElementById("btn-favorite-active-speaker");
+    if (btnFavSpeaker) {
+      const activeChar = item.speaker || "Narrator";
+      const isFav = this.preferences && Array.isArray(this.preferences.favorite_characters) && this.preferences.favorite_characters.includes(activeChar);
+      btnFavSpeaker.classList.toggle("is-favorite", isFav);
+      const starSpan = btnFavSpeaker.querySelector(".star-icon");
+      if (starSpan) starSpan.textContent = isFav ? "★" : "☆";
+      btnFavSpeaker.title = isFav ? `Remove ${activeChar} from favorites` : `Add ${activeChar} to favorites (Personalized Reading)`;
+    }
+
     // Update Subtitles (with safe HTML escaping & quote de-duplication)
     let rawText = (item.text || "").trim();
     // Normalize doubled quotes at boundaries (e.g. ""word"" -> "word")
@@ -1343,10 +1381,46 @@ class MotionMangaApp {
     }
     const escText = this.escapeHtml(rawText);
 
-    if (this.currentMode === "audiobook" && item.speaker !== "Narrator") {
-      const escSpeaker = this.escapeHtml(item.speaker || "Narrator");
-      this.subtitleText.innerHTML = `<span style="color:var(--accent-purple);font-weight:700;">${escSpeaker}:</span> "${escText}"`;
+    // Phase 6 AI Narrator Mode Subtitles
+    const narratorFramingEl = document.getElementById("narrator-framing-text");
+    const narratorMode = (this.preferences && this.preferences.narrator_mode) || "subtitles_only";
+
+    if (narratorMode === "off" || (item.speaker && item.speaker.toLowerCase() === "narrator")) {
+      if (narratorFramingEl) narratorFramingEl.classList.add("hidden");
+      this.subtitleText.innerHTML = `"${escText}"`;
     } else {
+      // Subtitles only or full audio: render cinematic narrative framing
+      let framing = "";
+      if (item.narrator_framing) {
+        framing = item.narrator_framing;
+      } else {
+        const activeScene = (item.scene || (item.director_cut && item.director_cut.scene) || "royal_hall").toLowerCase();
+        const activeSpeaker = this.escapeHtml(item.speaker || "The character");
+        const activeEmo = (item.emotion || "neutral").toLowerCase();
+        if (activeScene === "royal_hall" && activeEmo === "anger") {
+          framing = `${activeSpeaker}'s voice echoed coldly through the gilded hall.`;
+        } else if (activeScene === "battle") {
+          framing = `Amidst the clash of steel, ${activeSpeaker} shouted with fierce resolve:`;
+        } else if (activeScene === "church") {
+          framing = `Before the sacred altar, ${activeSpeaker} whispered with solemn reverence:`;
+        } else if (activeScene === "dungeon") {
+          framing = `In the damp subterranean gloom, ${activeSpeaker}'s voice resonated:`;
+        } else if (activeScene === "forest") {
+          framing = `Beneath the quiet forest canopy, ${activeSpeaker} noted:`;
+        } else if (activeEmo === "anger") {
+          framing = `${activeSpeaker} grit their teeth and demanded:`;
+        } else if (activeEmo === "fear") {
+          framing = `${activeSpeaker}'s voice trembled with dread:`;
+        } else if (activeEmo === "joy") {
+          framing = `With a bright and cheerful smile, ${activeSpeaker} exclaimed:`;
+        } else {
+          framing = `${activeSpeaker} paused, speaking with calm composure:`;
+        }
+      }
+      if (narratorFramingEl) {
+        narratorFramingEl.textContent = framing;
+        narratorFramingEl.classList.remove("hidden");
+      }
       this.subtitleText.innerHTML = `"${escText}"`;
     }
 
@@ -1366,18 +1440,24 @@ class MotionMangaApp {
 
     // Scene Classification & Ambience Update
     if (window.audioManager) {
-      window.audioManager.classifySceneFromText(item.text);
+      const mood = item.music_mood || (item.director_cut && item.director_cut.music_mood);
+      if (mood) {
+        window.audioManager.setMusicMood(mood);
+      } else {
+        window.audioManager.classifySceneFromText(item.text);
+      }
     }
 
-    // Roadmap 4.2 Voice-Synchronized Camera Motion:
-    // Move Camera -> 220ms settle delay -> Start Dialogue
+    // Roadmap Section 17 Voice-Synchronized Camera Motion:
+    // Move Camera -> Dynamic Settle (settle_time_ms) -> Start Dialogue
+    const settleMs = (item.camera && item.camera.settle_time_ms) || (item.director_cut && item.director_cut.settle_time_ms) || 250;
     if (this.voiceSettleTimeout) clearTimeout(this.voiceSettleTimeout);
     if (this.isPlaying) {
       this.voiceSettleTimeout = setTimeout(() => {
         if (this.isPlaying && this.currentDialogueIndex === index) {
           this.playDialogueAudio(item);
         }
-      }, 220);
+      }, settleMs);
     }
   }
 
@@ -1608,13 +1688,21 @@ class MotionMangaApp {
     tx = Math.round(tx);
     ty = Math.round(ty);
 
+    // Apply Director AI Camera Movement Class
+    const cameraStyle = (item.camera && item.camera.camera_style) || (item.director_cut && item.director_cut.camera_style) || "slow_pan";
+    const camClasses = ["cam-style-fast-zoom", "cam-style-slow-pan", "cam-style-dramatic-dolly", "cam-style-whip-pan", "cam-style-establishing"];
+    camClasses.forEach((c) => this.mangaPageLayer.classList.remove(c));
+    this.mangaPageLayer.classList.add(`cam-style-${cameraStyle}`);
+
     // Apply smooth cinematic transformation
     this.mangaPageLayer.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale.toFixed(3)})`;
 
     // Action Screen Shake if triggered
-    if (item.camera && item.camera.shake > 0) {
+    const shakeIntensity = (item.camera && item.camera.shake) || (item.director_cut && item.director_cut.shake_intensity) || 0;
+    const shakeDuration = (item.camera && item.camera.shake_duration_ms) || (item.director_cut && item.director_cut.shake_duration_ms) || 400;
+    if (shakeIntensity > 0) {
       this.cameraRig.classList.add("shaking");
-      setTimeout(() => this.cameraRig.classList.remove("shaking"), 400);
+      setTimeout(() => this.cameraRig.classList.remove("shaking"), shakeDuration);
     }
   }
 
@@ -1953,6 +2041,45 @@ class MotionMangaApp {
     if (tagId) tagId.textContent = `Bubble #${item.reading_order || this.currentIndex + 1}`;
     if (tagPage) tagPage.textContent = `Page ${item.page_index || 1}`;
     if (tagOrder) tagOrder.textContent = `ID: ${item.id || 'N/A'}`;
+
+    const tagConf = document.getElementById("bubble-edit-conf-tag");
+    const tagFlow = document.getElementById("bubble-edit-flow-tag");
+    if (tagConf) {
+      if (item.speaker_confidence !== undefined && item.speaker !== "Narrator") {
+        const pct = Math.round((item.speaker_confidence || 0.9) * 100);
+        tagConf.textContent = `${pct}% AI Conf (${item.speaker_method || 'context'})`;
+        tagConf.style.display = "inline-block";
+      } else {
+        tagConf.style.display = "none";
+      }
+    }
+    if (tagFlow) {
+      if (item.fused_bubble_ids && item.fused_bubble_ids.length > 1) {
+        tagFlow.textContent = `Chained (${item.fused_bubble_ids.length} Bubbles)`;
+        tagFlow.style.display = "inline-block";
+      } else {
+        tagFlow.style.display = "none";
+      }
+    }
+
+    const tagIntensity = document.getElementById("bubble-edit-intensity-tag");
+    if (tagIntensity) {
+      if (item.intensity !== undefined) {
+        const pct = Math.round(item.intensity * 100);
+        tagIntensity.textContent = `${pct}% Intensity`;
+        tagIntensity.style.display = "inline-block";
+      } else {
+        tagIntensity.style.display = "none";
+      }
+    }
+
+    const tagDirector = document.getElementById("bubble-edit-director-tag");
+    if (tagDirector) {
+      const styleName = item.director_style || item.style || "neutral";
+      tagDirector.textContent = `Director: ${styleName.charAt(0).toUpperCase() + styleName.slice(1)}`;
+      tagDirector.style.display = "inline-block";
+    }
+
     if (textArea) textArea.value = item.text || "";
 
     if (speakerSelect) {
@@ -2024,6 +2151,8 @@ class MotionMangaApp {
           text: newText,
           speaker: newSpeaker,
           emotion: newEmotion,
+          director_style: newEmotion,
+          intensity: item.intensity !== undefined ? item.intensity : 0.85,
           resynthesize_audio: resynth
         })
       });
@@ -2140,7 +2269,14 @@ class MotionMangaApp {
 
       const details = document.createElement("div");
       details.className = "cast-details";
-      details.innerHTML = `<h3>${name}</h3><p>${data.description || ""}</p>`;
+      const confPct = Math.round((data.confidence || 0.90) * 100);
+      details.innerHTML = `
+        <div class="cast-name-row">
+          <h3>${this.escapeHtml(name)}</h3>
+          <span class="cast-conf-pill">${confPct}% AI Conf</span>
+        </div>
+        <p>${this.escapeHtml(data.description || "")}</p>
+      `;
 
       info.appendChild(avatar);
       info.appendChild(details);
@@ -2150,9 +2286,10 @@ class MotionMangaApp {
       controls.className = "cast-controls";
 
       const select = document.createElement("select");
-      select.className = "custom-select";
+      select.className = "custom-select cast-voice-select";
       select.dataset.charName = name;
 
+      const currentVoice = data.voice_model || data.voice || "am_adam";
       const seenVoiceIds = new Set();
       this.voices.forEach((v) => {
         if (!v.id || seenVoiceIds.has(v.id)) return;
@@ -2161,7 +2298,7 @@ class MotionMangaApp {
         const opt = document.createElement("option");
         opt.value = v.id;
         opt.textContent = `${v.name} (${v.lang || "US"})`;
-        if (v.id === data.voice) opt.selected = true;
+        if (v.id === currentVoice) opt.selected = true;
         select.appendChild(opt);
       });
 
@@ -2170,8 +2307,39 @@ class MotionMangaApp {
       btnAudition.textContent = "Audition";
       btnAudition.addEventListener("click", () => this.auditionVoice(select.value));
 
+      // Sliders for dynamic Speed and Pitch Shift (Phase 3 Voice Profiles)
+      const slidersWrap = document.createElement("div");
+      slidersWrap.className = "cast-sliders-row";
+
+      const speedVal = data.speed !== undefined ? Number(data.speed) : 1.0;
+      const pitchVal = data.pitch_shift !== undefined ? Number(data.pitch_shift) : 1.0;
+
+      slidersWrap.innerHTML = `
+        <div class="cast-slider-item">
+          <label>Speed: <span class="val-speed">${speedVal.toFixed(2)}x</span></label>
+          <input type="range" class="cast-speed-slider custom-range" data-char="${this.escapeHtml(name)}" min="0.70" max="1.40" step="0.05" value="${speedVal}" />
+        </div>
+        <div class="cast-slider-item">
+          <label>Pitch: <span class="val-pitch">${pitchVal.toFixed(2)}x</span></label>
+          <input type="range" class="cast-pitch-slider custom-range" data-char="${this.escapeHtml(name)}" min="0.80" max="1.25" step="0.05" value="${pitchVal}" />
+        </div>
+      `;
+
+      const speedInput = slidersWrap.querySelector(".cast-speed-slider");
+      const speedDisplay = slidersWrap.querySelector(".val-speed");
+      speedInput.addEventListener("input", (e) => {
+        speedDisplay.textContent = `${parseFloat(e.target.value).toFixed(2)}x`;
+      });
+
+      const pitchInput = slidersWrap.querySelector(".cast-pitch-slider");
+      const pitchDisplay = slidersWrap.querySelector(".val-pitch");
+      pitchInput.addEventListener("input", (e) => {
+        pitchDisplay.textContent = `${parseFloat(e.target.value).toFixed(2)}x`;
+      });
+
       controls.appendChild(select);
       controls.appendChild(btnAudition);
+      controls.appendChild(slidersWrap);
 
       card.appendChild(info);
       card.appendChild(controls);
@@ -2205,18 +2373,35 @@ class MotionMangaApp {
 
   async saveCastSettings() {
     try {
-      window.showToast("Saving voice cast assignments...", "info", 2000);
-      const selects = this.castCardsList.querySelectorAll("select");
-      for (const sel of selects) {
+      window.showToast("Saving voice cast assignments & profiles...", "info", 2000);
+      const cards = this.castCardsList.querySelectorAll(".cast-card");
+      for (const card of cards) {
+        const sel = card.querySelector("select");
+        if (!sel) continue;
         const charName = sel.dataset.charName;
         const voiceId = sel.value;
+        const speedInput = card.querySelector(".cast-speed-slider");
+        const pitchInput = card.querySelector(".cast-pitch-slider");
+        const speed = speedInput ? parseFloat(speedInput.value) : 1.0;
+        const pitchShift = pitchInput ? parseFloat(pitchInput.value) : 1.0;
+
         if (this.characters[charName]) {
           this.characters[charName].voice = voiceId;
+          this.characters[charName].voice_model = voiceId;
+          this.characters[charName].speed = speed;
+          this.characters[charName].pitch_shift = pitchShift;
         }
+
         await fetch(`/api/characters/${charName}/voice`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ voice: voiceId })
+          body: JSON.stringify({
+            voice: voiceId,
+            voice_model: voiceId,
+            speed: speed,
+            pitch_shift: pitchShift,
+            confidence: this.characters[charName]?.confidence || 0.90
+          })
         });
       }
 
@@ -2353,10 +2538,768 @@ class MotionMangaApp {
   }
 
   // =========================================================================
+  // Phase 5: Studio 5-Channel Audio Mixer & Ambience Console
+  // =========================================================================
+
+  initAudioMixer() {
+    this.modalAudioMixer = document.getElementById("modal-audio-mixer") || document.getElementById("modal-mixer");
+    this.btnOpenAudioMixer = document.getElementById("btn-open-audio-mixer") || document.getElementById("btn-open-mixer");
+    this.btnCloseAudioMixer = document.getElementById("btn-close-audio-mixer") || document.getElementById("btn-close-mixer");
+    this.btnCloseAudioMixerFooter = document.getElementById("btn-close-audio-mixer-footer") || document.getElementById("btn-done-mixer");
+
+    if (this.btnOpenAudioMixer && this.modalAudioMixer) {
+      this.btnOpenAudioMixer.addEventListener("click", () => this.openAudioMixer());
+    }
+    if (this.btnCloseAudioMixer && this.modalAudioMixer) {
+      this.btnCloseAudioMixer.addEventListener("click", () => this.closeAudioMixer());
+    }
+    if (this.btnCloseAudioMixerFooter && this.modalAudioMixer) {
+      this.btnCloseAudioMixerFooter.addEventListener("click", () => this.closeAudioMixer());
+    }
+
+    // Modal backdrop click
+    if (this.modalAudioMixer) {
+      this.modalAudioMixer.addEventListener("click", (e) => {
+        if (e.target === this.modalAudioMixer) this.closeAudioMixer();
+      });
+    }
+
+    // Channel Strips: Master, Voice, BGM, Ambience, SFX
+    const channels = ["master", "voice", "bgm", "ambience", "sfx"];
+    channels.forEach((ch) => {
+      const fader = document.getElementById(`fader-${ch}`) || document.getElementById(`slider-vol-${ch === "voice" ? "dialogue" : ch}`);
+      const valLabel = document.getElementById(`val-${ch}`) || document.getElementById(`val-vol-${ch === "voice" ? "dialogue" : ch}`);
+      const muteBtn = document.getElementById(`btn-mute-${ch}`);
+
+      if (fader) {
+        fader.addEventListener("input", (e) => {
+          const val = parseFloat(e.target.value);
+          if (valLabel) valLabel.textContent = `${Math.round(val)}%`;
+          if (window.audioManager) {
+            window.audioManager.setChannelVolume(ch, val / 100);
+          }
+          this.updateMixerVuMeters();
+        });
+      }
+
+      if (muteBtn) {
+        muteBtn.addEventListener("click", () => {
+          if (window.audioManager) {
+            const isMuted = window.audioManager.toggleChannelMute(ch);
+            muteBtn.classList.toggle("is-muted", isMuted);
+          }
+        });
+      }
+    });
+
+    // Dynamic Ducking Controls
+    const checkDucking = document.getElementById("check-mixer-ducking");
+    const sliderDucking = document.getElementById("slider-ducking-ratio");
+    const labelDucking = document.getElementById("label-ducking-ratio");
+
+    if (checkDucking) {
+      checkDucking.addEventListener("change", (e) => {
+        if (window.audioManager) {
+          window.audioManager.ducking.enabled = e.target.checked;
+          localStorage.setItem("manga_ducking_enabled", e.target.checked.toString());
+        }
+      });
+    }
+
+    if (sliderDucking) {
+      sliderDucking.addEventListener("input", (e) => {
+        const pct = parseInt(e.target.value, 10);
+        const ratio = pct / 100;
+        const dbApprox = Math.round(20 * Math.log10(Math.max(0.05, ratio)));
+        if (labelDucking) labelDucking.textContent = `${dbApprox} dB (${pct}%)`;
+        if (window.audioManager) {
+          window.audioManager.ducking.ratio = ratio;
+          localStorage.setItem("manga_ducking_ratio", ratio.toString());
+        }
+      });
+    }
+
+    // Scene Ambience Soundscape Override
+    const sceneSelect = document.getElementById("mixer-scene-override-select");
+    if (sceneSelect) {
+      sceneSelect.addEventListener("change", (e) => {
+        const val = e.target.value;
+        if (window.audioManager) {
+          window.audioManager.sceneOverride = val;
+          if (val !== "auto") {
+            window.audioManager.setSceneAmbience(val);
+          } else {
+            const item = this.timeline[this.currentDialogueIndex];
+            const activeScene = item?.scene || "royal_hall";
+            window.audioManager.setSceneAmbience(activeScene);
+          }
+        }
+      });
+    }
+
+    // Sound Test Buttons
+    const btnTestSfx = document.getElementById("btn-test-sfx");
+    if (btnTestSfx) {
+      btnTestSfx.addEventListener("click", () => {
+        if (window.audioManager) window.audioManager.playSwordClash();
+        if (window.parallaxVFX) window.parallaxVFX.triggerComicSFX("*SLASH!*", 0.5, 0.45, "#60a5fa");
+      });
+    }
+
+    const btnTestChime = document.getElementById("btn-test-chime");
+    if (btnTestChime) {
+      btnTestChime.addEventListener("click", () => {
+        if (window.audioManager) window.audioManager.playDivineChime();
+        if (window.parallaxVFX) window.parallaxVFX.triggerComicSFX("*DIVINE CHIME!*", 0.5, 0.45, "#fbbf24");
+      });
+    }
+
+    // Reset Defaults
+    const btnReset = document.getElementById("btn-mixer-reset-defaults");
+    if (btnReset) {
+      btnReset.addEventListener("click", () => {
+        if (window.audioManager) {
+          window.audioManager.setChannelVolume("master", 1.0);
+          window.audioManager.setChannelVolume("voice", 1.0);
+          window.audioManager.setChannelVolume("bgm", 0.35);
+          window.audioManager.setChannelVolume("ambience", 0.45);
+          window.audioManager.setChannelVolume("sfx", 0.75);
+
+          channels.forEach((ch) => window.audioManager.setChannelMute(ch, false));
+          window.audioManager.ducking.enabled = true;
+          window.audioManager.ducking.ratio = 0.25;
+          window.audioManager.sceneOverride = "auto";
+        }
+        this.updateMixerUIFromState();
+      });
+    }
+
+    // Synchronize mixer settings from backend on start
+    if (window.audioManager) {
+      window.audioManager.syncWithBackend().then(() => this.updateMixerUIFromState());
+    }
+  }
+
+  openAudioMixer() {
+    if (!this.modalAudioMixer) return;
+    this.updateMixerUIFromState();
+    this.modalAudioMixer.classList.add("open");
+  }
+
+  closeAudioMixer() {
+    if (!this.modalAudioMixer) return;
+    this.modalAudioMixer.classList.remove("open");
+    // Synchronize preferences to backend in background
+    if (window.audioManager) {
+      const state = window.audioManager.getMixerState();
+      fetch("/api/audio/mixer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          master_volume: state.channels.master.volume,
+          voice_volume: state.channels.voice.volume,
+          bgm_volume: state.channels.bgm.volume,
+          ambience_volume: state.channels.ambience.volume,
+          sfx_volume: state.channels.sfx.volume,
+          master_muted: state.channels.master.muted,
+          voice_muted: state.channels.voice.muted,
+          bgm_muted: state.channels.bgm.muted,
+          ambience_muted: state.channels.ambience.muted,
+          sfx_muted: state.channels.sfx.muted,
+          ducking_enabled: state.ducking.enabled,
+          ducking_ratio: state.ducking.ratio,
+          scene_override: state.sceneOverride
+        })
+      }).catch((err) => console.warn("Mixer save note:", err));
+    }
+  }
+
+  updateMixerUIFromState() {
+    if (!window.audioManager) return;
+    const state = window.audioManager.getMixerState();
+    const channels = ["master", "voice", "bgm", "ambience", "sfx"];
+
+    channels.forEach((ch) => {
+      const fader = document.getElementById(`fader-${ch}`) || document.getElementById(`slider-vol-${ch === "voice" ? "dialogue" : ch}`);
+      const valLabel = document.getElementById(`val-${ch}`) || document.getElementById(`val-vol-${ch === "voice" ? "dialogue" : ch}`);
+      const muteBtn = document.getElementById(`btn-mute-${ch}`);
+
+      const chData = state.channels[ch];
+      if (chData) {
+        const pct = Math.round(chData.volume * 100);
+        if (fader) fader.value = pct;
+        if (valLabel) valLabel.textContent = `${pct}%`;
+        if (muteBtn) muteBtn.classList.toggle("is-muted", Boolean(chData.muted));
+      }
+    });
+
+    const checkDucking = document.getElementById("check-mixer-ducking");
+    if (checkDucking) checkDucking.checked = state.ducking.enabled;
+
+    const sliderDucking = document.getElementById("slider-ducking-ratio");
+    const labelDucking = document.getElementById("label-ducking-ratio");
+    if (sliderDucking) {
+      const pct = Math.round(state.ducking.ratio * 100);
+      sliderDucking.value = pct;
+      const dbApprox = Math.round(20 * Math.log10(Math.max(0.05, state.ducking.ratio)));
+      if (labelDucking) labelDucking.textContent = `${dbApprox} dB (${pct}%)`;
+    }
+
+    const sceneSelect = document.getElementById("mixer-scene-override-select");
+    if (sceneSelect && state.sceneOverride) {
+      sceneSelect.value = state.sceneOverride;
+    }
+
+    this.updateMixerVuMeters();
+  }
+
+  updateMixerVuMeters() {
+    if (!window.audioManager) return;
+    const state = window.audioManager.getMixerState();
+    const channels = ["master", "voice", "bgm", "ambience", "sfx"];
+
+    channels.forEach((ch) => {
+      const vu = document.getElementById(`vu-${ch}`);
+      if (vu) {
+        const bar = vu.querySelector(".meter-bar");
+        if (bar) {
+          const chData = state.channels[ch];
+          const heightPct = chData && !chData.muted ? Math.round(chData.volume * 88) : 0;
+          bar.style.height = `${heightPct}%`;
+        }
+      }
+    });
+  }
+
+  // =========================================================================
+  // Phase 6: Premium Features Integration
+  // F5-TTS Voice Cloning, AI Narrator Mode, and Personalized Experience
+  // =========================================================================
+
+  initPhase6Features() {
+    this.preferences = {
+      preferred_speed: 1.05,
+      favorite_characters: [],
+      preferred_zoom: 1.35,
+      narrator_mode: "subtitles_only"
+    };
+
+    // 1. Voice Clone Studio Modal Elements
+    this.modalVoiceClone = document.getElementById("modal-voice-clone");
+    this.btnOpenVoiceClone = document.getElementById("btn-open-voice-clone");
+    this.btnCloseVoiceClone = document.getElementById("btn-close-voice-clone");
+    this.btnCloseVoiceCloneFooter = document.getElementById("btn-close-voice-clone-footer");
+    this.cloneDropzone = document.getElementById("clone-sample-dropzone");
+    this.cloneFileInput = document.getElementById("clone-audio-file-input");
+    this.cloneSelectedFileBadge = document.getElementById("clone-selected-file-badge");
+    this.btnSubmitCreateClone = document.getElementById("btn-submit-create-clone");
+    this.cloneProfilesList = document.getElementById("clone-profiles-list");
+    this.cloneRosterCount = document.getElementById("clone-roster-count");
+    this.cloneEngineModeTag = document.getElementById("clone-engine-mode-tag");
+    this.cloneModeText = document.getElementById("clone-mode-text");
+
+    // Sliders
+    this.clonePitchSlider = document.getElementById("clone-pitch-slider");
+    this.clonePitchVal = document.getElementById("clone-pitch-val");
+    this.cloneSpeedSlider = document.getElementById("clone-speed-slider");
+    this.cloneSpeedVal = document.getElementById("clone-speed-val");
+
+    if (this.clonePitchSlider && this.clonePitchVal) {
+      this.clonePitchSlider.addEventListener("input", (e) => {
+        this.clonePitchVal.textContent = `${parseFloat(e.target.value).toFixed(2)}x`;
+      });
+    }
+    if (this.cloneSpeedSlider && this.cloneSpeedVal) {
+      this.cloneSpeedSlider.addEventListener("input", (e) => {
+        this.cloneSpeedVal.textContent = `${parseFloat(e.target.value).toFixed(2)}x`;
+      });
+    }
+
+    // Modal open/close listeners
+    if (this.btnOpenVoiceClone) {
+      this.btnOpenVoiceClone.addEventListener("click", () => this.openVoiceCloneStudio());
+    }
+    if (this.btnCloseVoiceClone) {
+      this.btnCloseVoiceClone.addEventListener("click", () => this.closeVoiceCloneStudio());
+    }
+    if (this.btnCloseVoiceCloneFooter) {
+      this.btnCloseVoiceCloneFooter.addEventListener("click", () => this.closeVoiceCloneStudio());
+    }
+    if (this.modalVoiceClone) {
+      this.modalVoiceClone.addEventListener("click", (e) => {
+        if (e.target === this.modalVoiceClone) this.closeVoiceCloneStudio();
+      });
+    }
+
+    // Dropzone handlers
+    if (this.cloneDropzone && this.cloneFileInput) {
+      this.cloneDropzone.addEventListener("click", () => this.cloneFileInput.click());
+      this.cloneFileInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file && this.cloneSelectedFileBadge) {
+          this.cloneSelectedFileBadge.textContent = `${file.name} (${(file.size / 1024).toFixed(0)} KB)`;
+          this.cloneSelectedFileBadge.classList.remove("hidden");
+        }
+      });
+
+      ["dragenter", "dragover"].forEach(evt => {
+        this.cloneDropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          this.cloneDropzone.classList.add("dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach(evt => {
+        this.cloneDropzone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          this.cloneDropzone.classList.remove("dragover");
+        });
+      });
+      this.cloneDropzone.addEventListener("drop", (e) => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          this.cloneFileInput.files = e.dataTransfer.files;
+          const file = e.dataTransfer.files[0];
+          if (this.cloneSelectedFileBadge) {
+            this.cloneSelectedFileBadge.textContent = `${file.name} (${(file.size / 1024).toFixed(0)} KB)`;
+            this.cloneSelectedFileBadge.classList.remove("hidden");
+          }
+        }
+      });
+    }
+
+    if (this.btnSubmitCreateClone) {
+      this.btnSubmitCreateClone.addEventListener("click", () => this.createVoiceCloneFromForm());
+    }
+
+    // 2. AI Narrator Mode Controls
+    this.btnToggleNarratorMode = document.getElementById("btn-toggle-narrator-mode");
+    this.narratorBadgeLabel = document.getElementById("narrator-badge-label");
+    if (this.btnToggleNarratorMode) {
+      this.btnToggleNarratorMode.addEventListener("click", () => this.cycleNarratorMode());
+    }
+
+    // 3. Favorite Star on Speaker Card
+    this.btnFavoriteSpeaker = document.getElementById("btn-favorite-active-speaker");
+    if (this.btnFavoriteSpeaker) {
+      this.btnFavoriteSpeaker.addEventListener("click", () => {
+        const item = this.timeline[this.currentDialogueIndex];
+        const speaker = (item && item.speaker) || "Narrator";
+        this.toggleFavoriteCharacter(speaker);
+      });
+    }
+
+    // 4. Personalized Reading Controls in Popover
+    this.prefReadingSpeed = document.getElementById("pref-reading-speed");
+    this.prefSpeedVal = document.getElementById("pref-speed-val");
+    this.prefCameraZoom = document.getElementById("pref-camera-zoom");
+    this.prefZoomVal = document.getElementById("pref-zoom-val");
+    this.prefNarratorMode = document.getElementById("pref-narrator-mode");
+    this.popoverFavoritesChips = document.getElementById("popover-favorites-chips");
+
+    if (this.prefReadingSpeed && this.prefSpeedVal) {
+      this.prefReadingSpeed.addEventListener("input", (e) => {
+        const val = parseFloat(e.target.value);
+        this.prefSpeedVal.textContent = `${val.toFixed(2)}x`;
+        if (this.audioPlayer) this.audioPlayer.playbackRate = val;
+        this.preferences.preferred_speed = val;
+        this.debounceSavePreferences({ preferred_speed: val });
+      });
+    }
+
+    if (this.prefCameraZoom && this.prefZoomVal) {
+      this.prefCameraZoom.addEventListener("input", (e) => {
+        const val = parseFloat(e.target.value);
+        this.prefZoomVal.textContent = `${val.toFixed(2)}x`;
+        this.manualZoomLevel = val;
+        this.preferences.preferred_zoom = val;
+        const item = this.timeline[this.currentDialogueIndex];
+        if (item) this.applyCameraMotion(item);
+        this.debounceSavePreferences({ preferred_zoom: val });
+      });
+    }
+
+    if (this.prefNarratorMode) {
+      this.prefNarratorMode.addEventListener("change", (e) => {
+        this.setNarratorMode(e.target.value);
+      });
+    }
+
+    // Load initial preferences from backend
+    this.loadUserPreferences();
+  }
+
+  debounceSavePreferences(updates) {
+    if (this._savePrefTimer) clearTimeout(this._savePrefTimer);
+    this._savePrefTimer = setTimeout(() => {
+      fetch("/api/user/preferences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updates)
+      }).catch(err => console.warn("Preferences save note:", err));
+    }, 400);
+  }
+
+  async loadUserPreferences() {
+    try {
+      const res = await fetch("/api/user/preferences");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.preferences) {
+        this.preferences = Object.assign(this.preferences, data.preferences);
+
+        // Apply speed
+        if (this.prefReadingSpeed && this.prefSpeedVal) {
+          this.prefReadingSpeed.value = this.preferences.preferred_speed;
+          this.prefSpeedVal.textContent = `${this.preferences.preferred_speed.toFixed(2)}x`;
+          if (this.audioPlayer) this.audioPlayer.playbackRate = this.preferences.preferred_speed;
+        }
+
+        // Apply zoom
+        if (this.prefCameraZoom && this.prefZoomVal) {
+          this.prefCameraZoom.value = this.preferences.preferred_zoom;
+          this.prefZoomVal.textContent = `${this.preferences.preferred_zoom.toFixed(2)}x`;
+          this.manualZoomLevel = this.preferences.preferred_zoom;
+        }
+
+        // Apply narrator mode
+        if (this.prefNarratorMode) {
+          this.prefNarratorMode.value = this.preferences.narrator_mode || "subtitles_only";
+        }
+        this.updateNarratorUI(this.preferences.narrator_mode || "subtitles_only");
+
+        // Render favorites
+        this.renderFavoriteChips();
+      }
+    } catch (err) {
+      console.warn("Could not load user preferences:", err);
+    }
+  }
+
+  renderFavoriteChips() {
+    if (!this.popoverFavoritesChips) return;
+    const favs = (this.preferences && this.preferences.favorite_characters) || [];
+    if (favs.length === 0) {
+      this.popoverFavoritesChips.innerHTML = `<span class="chip-empty">Click ⭐ on character cards</span>`;
+      return;
+    }
+    this.popoverFavoritesChips.innerHTML = favs.map(name => `
+      <span class="fav-char-chip">
+        <span>⭐ ${this.escapeHtml(name)}</span>
+        <button type="button" class="btn-remove-fav" data-char="${this.escapeHtml(name)}" title="Remove favorite">&times;</button>
+      </span>
+    `).join("");
+
+    this.popoverFavoritesChips.querySelectorAll(".btn-remove-fav").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const charName = btn.getAttribute("data-char");
+        if (charName) this.toggleFavoriteCharacter(charName);
+      });
+    });
+  }
+
+  async toggleFavoriteCharacter(characterName) {
+    if (!characterName) return;
+    try {
+      const res = await fetch(`/api/user/favorites/${encodeURIComponent(characterName)}`, { method: "POST" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (this.preferences) {
+        this.preferences.favorite_characters = data.favorites || [];
+      }
+
+      // Update HUD active speaker star if matching
+      const item = this.timeline[this.currentDialogueIndex];
+      if (item && item.speaker === characterName && this.btnFavoriteSpeaker) {
+        this.btnFavoriteSpeaker.classList.toggle("is-favorite", data.is_favorite);
+        const star = this.btnFavoriteSpeaker.querySelector(".star-icon");
+        if (star) star.textContent = data.is_favorite ? "★" : "☆";
+      }
+
+      this.renderFavoriteChips();
+      const actionDesc = data.is_favorite ? `Added ${characterName} to Favorites ⭐` : `Removed ${characterName} from Favorites`;
+      window.showToast(actionDesc, "info", 2200);
+    } catch (err) {
+      console.error("Error toggling favorite character:", err);
+    }
+  }
+
+  cycleNarratorMode() {
+    const modes = ["off", "subtitles_only", "full_audio"];
+    const current = (this.preferences && this.preferences.narrator_mode) || "subtitles_only";
+    let nextIdx = (modes.indexOf(current) + 1) % modes.length;
+    const nextMode = modes[nextIdx];
+    this.setNarratorMode(nextMode);
+  }
+
+  setNarratorMode(mode) {
+    if (!this.preferences) this.preferences = {};
+    this.preferences.narrator_mode = mode;
+    this.updateNarratorUI(mode);
+
+    if (this.prefNarratorMode) {
+      this.prefNarratorMode.value = mode;
+    }
+
+    // Persist to backend
+    fetch("/api/narrator/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode })
+    }).catch(err => console.warn("Narrator settings save note:", err));
+
+    // Refresh current subtitle
+    const item = this.timeline[this.currentDialogueIndex];
+    if (item) this.jumpToDialogue(this.currentDialogueIndex);
+
+    const modeLabels = {
+      "off": "AI Narrator: Off",
+      "subtitles_only": "AI Narrator: Subtitles",
+      "full_audio": "AI Narrator: Full Audio"
+    };
+    window.showToast(modeLabels[mode] || `Narrator: ${mode}`, "info", 2000);
+  }
+
+  updateNarratorUI(mode) {
+    if (!this.btnToggleNarratorMode || !this.narratorBadgeLabel) return;
+    const labels = {
+      "off": "Narrator: Off",
+      "subtitles_only": "Narrator: Subtitles",
+      "full_audio": "Narrator: Full Audio"
+    };
+    this.narratorBadgeLabel.textContent = labels[mode] || `Narrator: ${mode}`;
+    this.btnToggleNarratorMode.className = `btn-subtitle-narrator-toggle mode-${mode}`;
+  }
+
+  openVoiceCloneStudio() {
+    if (!this.modalVoiceClone) return;
+    this.modalVoiceClone.classList.add("open");
+    this.loadVoiceCloneProfiles();
+  }
+
+  closeVoiceCloneStudio() {
+    if (!this.modalVoiceClone) return;
+    this.modalVoiceClone.classList.remove("open");
+  }
+
+  async loadVoiceCloneProfiles() {
+    try {
+      const res = await fetch("/api/voice/clones");
+      if (!res.ok) return;
+      const data = await res.json();
+
+      if (this.cloneRosterCount) {
+        const count = (data.profiles || []).length;
+        this.cloneRosterCount.textContent = `${count} Clone${count === 1 ? "" : "s"}`;
+      }
+
+      if (this.cloneModeText && data.engine_status) {
+        const isNative = data.engine_status.f5_native_available;
+        this.cloneModeText.textContent = isNative ? "F5-TTS Native Zero-Shot (Ready)" : "Hybrid Neural Fallback (Ready)";
+      }
+
+      if (!this.cloneProfilesList) return;
+      if (!data.profiles || data.profiles.length === 0) {
+        this.cloneProfilesList.innerHTML = `
+          <div class="clone-empty-state">
+            <p>No custom voice clones created yet.</p>
+            <span>Upload a reference audio clip on the left to clone a character voice.</span>
+          </div>
+        `;
+        return;
+      }
+
+      this.cloneProfilesList.innerHTML = data.profiles.map(p => `
+        <div class="clone-card" data-clone-id="${this.escapeHtml(p.id)}">
+          <div class="clone-card-header">
+            <span class="clone-card-name">
+              🎙️ ${this.escapeHtml(p.character_name)}
+            </span>
+            <span class="clone-card-duration">${p.duration_seconds || 0}s sample</span>
+          </div>
+          <div class="clone-card-meta">
+            <span>Base: ${this.escapeHtml(p.base_voice_model)}</span>
+            <span>Pitch: ${p.pitch_offset}x</span>
+            <span>Speed: ${p.speed}x</span>
+          </div>
+          <div class="clone-card-actions">
+            <button type="button" class="btn-clone-audition" data-id="${this.escapeHtml(p.id)}" title="Preview voice clone">
+              ▶ Audition
+            </button>
+            <button type="button" class="btn-clone-assign" data-id="${this.escapeHtml(p.id)}" data-char="${this.escapeHtml(p.character_name)}" title="Assign to series cast">
+              ✓ Assign
+            </button>
+            <button type="button" class="btn-clone-delete" data-id="${this.escapeHtml(p.id)}" title="Delete voice clone">
+              🗑
+            </button>
+          </div>
+        </div>
+      `).join("");
+
+      // Bind card actions
+      this.cloneProfilesList.querySelectorAll(".btn-clone-audition").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const cid = btn.getAttribute("data-id");
+          this.auditionVoiceClone(cid, btn);
+        });
+      });
+
+      this.cloneProfilesList.querySelectorAll(".btn-clone-assign").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const cid = btn.getAttribute("data-id");
+          const cname = btn.getAttribute("data-char");
+          this.assignVoiceCloneToCharacter(cid, cname);
+        });
+      });
+
+      this.cloneProfilesList.querySelectorAll(".btn-clone-delete").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const cid = btn.getAttribute("data-id");
+          this.deleteVoiceClone(cid);
+        });
+      });
+
+    } catch (err) {
+      console.error("Error loading voice clone profiles:", err);
+    }
+  }
+
+  async auditionVoiceClone(profileId, btnEl) {
+    if (!profileId) return;
+    try {
+      if (btnEl) btnEl.textContent = "⏳ Generating...";
+      const sampleText = "I will protect this realm with everything I have. Stand back!";
+      const res = await fetch(`/api/voice/clones/${encodeURIComponent(profileId)}/synthesize`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: sampleText })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        window.showToast(`Synthesis failed: ${err.detail || "Error"}`, "error");
+        if (btnEl) btnEl.textContent = "▶ Audition";
+        return;
+      }
+      const data = await res.json();
+      if (data.audio_url) {
+        const previewAudio = new Audio(data.audio_url);
+        previewAudio.play().catch(e => console.warn("Audition play error:", e));
+        previewAudio.onended = () => {
+          if (btnEl) btnEl.textContent = "▶ Audition";
+        };
+      }
+      if (btnEl) btnEl.textContent = "🔊 Playing...";
+    } catch (err) {
+      console.error("Error auditioning clone:", err);
+      if (btnEl) btnEl.textContent = "▶ Audition";
+    }
+  }
+
+  async assignVoiceCloneToCharacter(profileId, characterName) {
+    try {
+      const res = await fetch(`/api/voice/clones/${encodeURIComponent(profileId)}/assign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ character_name: characterName })
+      });
+      if (res.ok) {
+        window.showToast(`Clone assigned to ${characterName} in series cast!`, "success");
+        if (this.loadCharacters) this.loadCharacters();
+      } else {
+        window.showToast("Failed to assign clone to character", "error");
+      }
+    } catch (err) {
+      console.error("Error assigning clone:", err);
+    }
+  }
+
+  async deleteVoiceClone(profileId) {
+    if (!confirm("Are you sure you want to delete this voice clone profile?")) return;
+    try {
+      const res = await fetch(`/api/voice/clones/${encodeURIComponent(profileId)}`, { method: "DELETE" });
+      if (res.ok) {
+        window.showToast("Voice clone deleted", "info");
+        this.loadVoiceCloneProfiles();
+      } else {
+        window.showToast("Failed to delete voice clone", "error");
+      }
+    } catch (err) {
+      console.error("Error deleting clone:", err);
+    }
+  }
+
+  async createVoiceCloneFromForm() {
+    const file = this.cloneFileInput && this.cloneFileInput.files && this.cloneFileInput.files[0];
+    const charNameInput = document.getElementById("clone-char-name-input");
+    const refTranscriptInput = document.getElementById("clone-ref-transcript-input");
+    const baseVoiceSelect = document.getElementById("clone-base-voice-select");
+
+    const characterName = (charNameInput && charNameInput.value || "").trim();
+    if (!characterName) {
+      window.showToast("Please enter a character name for the clone", "warning");
+      return;
+    }
+    if (!file) {
+      window.showToast("Please select or drop a reference audio sample (.wav, .mp3)", "warning");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("character_name", characterName);
+    if (refTranscriptInput && refTranscriptInput.value.trim()) {
+      formData.append("reference_text", refTranscriptInput.value.trim());
+    }
+    if (baseVoiceSelect) {
+      formData.append("base_voice_model", baseVoiceSelect.value);
+    }
+
+    if (this.btnSubmitCreateClone) {
+      this.btnSubmitCreateClone.disabled = true;
+      this.btnSubmitCreateClone.innerHTML = `<span>Registering Clone...</span>`;
+    }
+
+    try {
+      const res = await fetch("/api/voice/clones/upload_sample", {
+        method: "POST",
+        body: formData
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "Upload failed");
+      }
+      const data = await res.json();
+      window.showToast(`Voice clone created for ${characterName}!`, "success");
+
+      // Reset form
+      if (charNameInput) charNameInput.value = "";
+      if (refTranscriptInput) refTranscriptInput.value = "";
+      if (this.cloneFileInput) this.cloneFileInput.value = "";
+      if (this.cloneSelectedFileBadge) {
+        this.cloneSelectedFileBadge.textContent = "No file chosen";
+        this.cloneSelectedFileBadge.classList.add("hidden");
+      }
+
+      this.loadVoiceCloneProfiles();
+    } catch (err) {
+      console.error("Clone creation error:", err);
+      window.showToast(`Error creating clone: ${err.message}`, "error");
+    } finally {
+      if (this.btnSubmitCreateClone) {
+        this.btnSubmitCreateClone.disabled = false;
+        this.btnSubmitCreateClone.innerHTML = `
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          <span>Save & Register Clone</span>
+        `;
+      }
+    }
+  }
+
+  // =========================================================================
   // Canvas Ambient Particle FX
   // =========================================================================
 
   initParticles() {
+
     // Canvas background particles and procedural VFX are managed by ParallaxVFXEngine
   }
 }

@@ -24,21 +24,17 @@ from backend.ocr_cleaner import (
     smart_truecase, normalize_text_for_tts
 )
 from backend.ai_reviewer import ai_reviewer
-
-# Lazy load RapidOCR
-_ocr_engine = None
+from backend.layout_engine import layout_engine
+from backend.reading_order_engine import reading_order_engine
+from backend.ocr_engine import composite_ocr_engine
+from backend.dialogue_engine import (
+    dialogue_reconstructor, speaker_identifier, BubbleFlowGraph, ocr_cleanup_layer
+)
+from backend.voice_director import kokoro_voice_director
+from backend.cinematic_engine import scene_classifier, director_ai
 
 def get_ocr_engine():
-    global _ocr_engine
-    if _ocr_engine is None:
-        try:
-            from rapidocr_onnxruntime import RapidOCR
-            _ocr_engine = RapidOCR(use_cls=False)
-            print("[SpeechEngine] RapidOCR initialized successfully on-device with upright comic text handling (use_cls=False).")
-        except Exception as e:
-            print(f"[SpeechEngine] RapidOCR initialization note: {e}")
-            _ocr_engine = False
-    return _ocr_engine if _ocr_engine is not False else None
+    return composite_ocr_engine
 
 
 class SpeechEngine:
@@ -104,7 +100,25 @@ class SpeechEngine:
 
             return prev_speaker or "Narrator"
 
-        # 2. Generic Speaker Attribution for any manga series
+        # 2. Series-specific rules for Chainsaw Man
+        if "chainsaw" in series_slug.lower():
+            if any(k in lower for k in ["denji-kun", "good dog", "good boy", "listen to me", "my pet", "public safety division"]):
+                return "Makima"
+            if any(k in lower for k in ["woof", "bark", "whimper", "snort"]):
+                return "Pochita"
+            if any(k in lower for k in ["blood", "bow before me", "tis my", "meowzy", "human scum", "nobel prize"]):
+                return "Power"
+            if any(k in lower for k in ["gun devil", "kon", "fox devil", "curse devil", "hayakawa", "stop doing that denji"]):
+                return "Aki Hayakawa"
+            if any(k in lower for k in ["pochita", "toast", "jam", "devil hunter", "debt", "slice", "chainsaw", "boobs", "touch", "eat good food", "a normal life"]):
+                return "Denji"
+            if clean_text.startswith("(") and clean_text.endswith(")"):
+                return "Denji"
+            if len(clean_text.split()) > 16 and not any(p in clean_text for p in ['"', "'", "!", "?"]):
+                return "Narrator"
+            return prev_speaker or "Narrator"
+
+        # 3. Generic Speaker Attribution for any manga series
         if series_slug and series_slug != voice_registry.current_series_slug:
             voice_registry.load_characters(series_slug)
         active_chars = list(voice_registry.characters.keys())
@@ -159,7 +173,7 @@ class SpeechEngine:
 
         return prev_speaker or narrator_name
 
-    def cluster_ocr_boxes_into_bubbles(self, ocr_results: List[Any], img_w: int, img_h: int, reading_direction: str = "rtl") -> List[Dict[str, Any]]:
+    def cluster_ocr_boxes_into_bubbles(self, ocr_results: List[Any], img_w: int, img_h: int, reading_direction: str = "rtl", panels: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
         """
         Advanced Two-Tier Column-Aware Dialogue & Speech Bubble Engine:
         1. Token Pre-Cleaning: Fixes OCR confusions (NMY -> IN MY, ASI -> AS, etc.) & glyph artifacts.
@@ -367,13 +381,32 @@ class SpeechEngine:
             ny = round(c["ymin"] / img_h, 4)
             nw = round((c["xmax"] - c["xmin"]) / img_w, 4)
             nh = round((c["ymax"] - c["ymin"]) / img_h, 4)
-            pw = min(1.0, max(0.40, nw * 2.2))
-            ph = min(1.0, max(0.35, nh * 2.2))
-            px = max(0.0, min(1.0 - pw, nx - (pw - nw) / 2.0))
-            py = max(0.0, min(1.0 - ph, ny - (ph - nh) / 2.0))
+
+            # Match parent panel from LayoutEngine if available
+            matched_panel = None
+            bcx = (c["xmin"] + c["xmax"]) / 2.0
+            bcy = (c["ymin"] + c["ymax"]) / 2.0
+            for p in (panels or []):
+                p_ymin, p_xmin, p_ymax, p_xmax = p["bbox"]
+                if p_xmin <= bcx <= p_xmax and p_ymin <= bcy <= p_ymax:
+                    matched_panel = p
+                    break
+
+            if matched_panel and "normalized_bbox" in matched_panel:
+                panel_bbox = matched_panel["normalized_bbox"]
+                panel_id = matched_panel.get("id", 0)
+            else:
+                pw = min(1.0, max(0.40, nw * 2.2))
+                ph = min(1.0, max(0.35, nh * 2.2))
+                px = max(0.0, min(1.0 - pw, nx - (pw - nw) / 2.0))
+                py = max(0.0, min(1.0 - ph, ny - (ph - nh) / 2.0))
+                panel_bbox = [round(px, 4), round(py, 4), round(pw, 4), round(ph, 4)]
+                panel_id = 0
+
             formatted_bubbles.append({
+                "panel_id": panel_id,
                 "bbox": [nx, ny, nw, nh],
-                "panel_bbox": [round(px, 4), round(py, 4), round(pw, 4), round(ph, 4)],
+                "panel_bbox": panel_bbox,
                 "text": c["text"],
                 "confidence": c["confidence"],
                 "confidence_level": c["confidence_level"],
@@ -440,8 +473,10 @@ class SpeechEngine:
 
         dialogue_queue = []
         current_speaker = "Narrator"
+        chapter_layout = {"pages": []}
+        chapter_dialogue_graph = BubbleFlowGraph()
 
-        # Full on-device RapidOCR extraction with AI Review Layer
+        # Full on-device Composite OCR extraction with Layout & Reading Order Intelligence
         ocr = get_ocr_engine()
         for p in pages:
             page_idx = p["index"]
@@ -451,24 +486,67 @@ class SpeechEngine:
 
             if ocr and page_path.exists():
                 try:
+                    # 1. Layout Detection (Panels, Bubbles, Narration boxes, SFX)
+                    layout = layout_engine.detect_layout(str(page_path))
+                    detected_panels = layout.get("panels", [])
+                    detected_bubbles = layout.get("speech_bubbles", [])
+                    detected_narration = layout.get("narration_boxes", [])
+                    detected_sfx = layout.get("sfx", [])
+
+                    # 2. Reading Order Calculation (Manga RTL / Webtoon)
+                    order_info = reading_order_engine.determine_reading_order(
+                        detected_panels,
+                        detected_bubbles,
+                        narration_boxes=detected_narration,
+                        sfx=detected_sfx,
+                        reading_direction=reading_dir,
+                        img_w=pw,
+                        img_h=ph
+                    )
+                    chapter_layout["pages"].append({
+                        "page": page_idx,
+                        "width": pw,
+                        "height": ph,
+                        "panels": detected_panels,
+                        "speech_bubbles": detected_bubbles,
+                        "narration_boxes": detected_narration,
+                        "sfx": detected_sfx,
+                        "reading_order": {
+                            "panel_order": order_info.get("panel_order", []),
+                            "bubble_order": order_info.get("bubble_order", [])
+                        }
+                    })
+
+                    # 3. Composite OCR text extraction
                     results, _ = ocr(str(page_path))
                     if results:
-                        bubbles = self.cluster_ocr_boxes_into_bubbles(results, pw, ph, reading_direction=reading_dir)
+                        bubbles = self.cluster_ocr_boxes_into_bubbles(
+                            results, pw, ph, reading_direction=reading_dir, panels=detected_panels
+                        )
                         page_items = []
-                        for b in bubbles:
+                        for b_idx, b in enumerate(bubbles):
                             if is_credits_or_metadata(b["text"]) or b.get("text_type") == "credits":
                                 continue
-                            current_speaker = self.attribute_speaker(
-                                b["text"],
-                                current_speaker,
+
+                            # Multi-modal speaker identification with confidence
+                            speaker_res = speaker_identifier.identify_speaker(
+                                text=b["text"],
+                                prev_speaker=current_speaker,
                                 series_slug=slug,
-                                text_type=b.get("text_type", "dialogue")
+                                text_type=b.get("text_type", "dialogue"),
+                                bubble_bbox=b.get("bbox")
                             )
+                            current_speaker = speaker_res["speaker"]
+
                             page_items.append({
+                                "id": len(chapter_dialogue_graph.nodes),
                                 "page": page_idx,
+                                "panel_id": b.get("panel_id", 0),
                                 "panel_bbox": b["panel_bbox"],
                                 "bbox": b["bbox"],
                                 "speaker": current_speaker,
+                                "speaker_confidence": speaker_res.get("confidence", 0.90),
+                                "speaker_method": speaker_res.get("method", "heuristic"),
                                 "text": b["text"],
                                 "confidence": b.get("confidence", 0.95),
                                 "confidence_level": b.get("confidence_level", "high"),
@@ -477,11 +555,37 @@ class SpeechEngine:
                                 "orientation": b.get("orientation", "horizontal")
                             })
 
-                        # Apply AI Review split speech bubble merger
-                        merged_page_items = ai_reviewer.merge_split_bubbles(page_items)
-                        dialogue_queue.extend(merged_page_items)
+                        # Phase 2 Dialogue Reconstruction: multi-bubble fusion & flow graph
+                        reconstructed_items, page_graph = dialogue_reconstructor.reconstruct_bubbles(
+                            page_items, reading_direction=reading_dir
+                        )
+                        # Merge page nodes and edges into chapter graph
+                        for node_id, node in page_graph.nodes.items():
+                            chapter_dialogue_graph.add_node(node)
+                        for edge in page_graph.edges:
+                            chapter_dialogue_graph.add_edge(edge["source"], edge["target"], edge.get("relation", "reading_flow"))
+
+                        dialogue_queue.extend(reconstructed_items)
                 except Exception as e:
-                    print(f"[SpeechEngine] OCR issue on page {page_idx}: {e}")
+                    print(f"[SpeechEngine] OCR / Layout issue on page {page_idx}: {e}")
+
+        # Save layout cache for chapter if pages processed
+        if chapter_layout["pages"]:
+            try:
+                layout_path = chapter_dir / "layout.json"
+                with open(layout_path, "w", encoding="utf-8") as lf:
+                    json.dump(chapter_layout, lf, indent=2)
+            except Exception as e:
+                print(f"[SpeechEngine] Could not save layout.json: {e}")
+
+        # Save dialogue flow graph for chapter
+        if chapter_dialogue_graph.nodes:
+            try:
+                graph_path = chapter_dir / "dialogue_graph.json"
+                with open(graph_path, "w", encoding="utf-8") as gf:
+                    json.dump(chapter_dialogue_graph.to_dict(), gf, indent=2)
+            except Exception as e:
+                print(f"[SpeechEngine] Could not save dialogue_graph.json: {e}")
 
         # Fallback pacing if no text detected
         if not dialogue_queue:
@@ -507,11 +611,37 @@ class SpeechEngine:
             speaker = item["speaker"]
             text = item["text"]
 
-            # Emotion & Azure style detection
+            # Phase 3 Voice Intelligence: Character Profile & Directed Dialogue
+            profile = voice_registry.get_character_profile(speaker, series_slug)
+            direct_res = kokoro_voice_director.direct_dialogue(text, speaker, profile)
             emo_data = voice_registry.detect_emotion(text, speaker)
 
+            # Phase 4 Cinematic Intelligence: Scene Classification & Director Cut
+            scene_data = scene_classifier.classify_dialogue(text)
+            scene = scene_data["scene"]
+            scene_confidence = scene_data["confidence"]
+            director_cut = director_ai.direct_cut(
+                scene=scene,
+                emotion=direct_res["emotion"],
+                intensity=direct_res["intensity"],
+                text=text,
+                speaker=speaker,
+                panel_bbox=item.get("panel_bbox"),
+                bubble_bbox=item.get("bbox"),
+                is_first_panel=(idx == 0)
+            )
+
             try:
-                audio_file = await voice_registry.synthesize_text(text, speaker, humanize=True, series_slug=series_slug, force=force_audio)
+                audio_file = await voice_registry.synthesize_text(
+                    text,
+                    speaker,
+                    humanize=True,
+                    series_slug=series_slug,
+                    force=force_audio,
+                    emotion_override=direct_res["emotion"],
+                    intensity_override=direct_res["intensity"],
+                    style_override=direct_res["director_style"]
+                )
                 words = len(text.split())
                 duration = max(1.2, words * 0.42 + 0.6)
                 if SERIES_DIR in audio_file.parents:
@@ -531,9 +661,24 @@ class SpeechEngine:
                 "reading_order": idx + 1,
                 "text": text,
                 "speaker": speaker,
+                "speaker_confidence": item.get("speaker_confidence", 0.90),
+                "speaker_method": item.get("speaker_method", "heuristic"),
                 "voice": voice_registry.get_character_voice(speaker),
-                "emotion": emo_data["emotion"],
-                "style": emo_data["style"] or "neutral",
+                "voice_model": direct_res["voice_model"],
+                "emotion": direct_res["emotion"],
+                "intensity": direct_res["intensity"],
+                "emotion_rationale": direct_res.get("emotion_rationale", ""),
+                "pitch_shift": direct_res["pitch_shift"],
+                "speed": direct_res["speed"],
+                "director_style": direct_res["director_style"],
+                "style": emo_data["style"] or direct_res["director_style"],
+                "scene": scene,
+                "scene_confidence": scene_confidence,
+                "camera_style": director_cut.camera_style,
+                "music_mood": director_cut.music_mood,
+                "vfx_mode": director_cut.vfx_mode,
+                "settle_time_ms": director_cut.settle_time_ms,
+                "director_cut": director_cut.to_dict(),
                 "text_type": item.get("text_type", "dialogue"),
                 "confidence": item.get("confidence", 0.95),
                 "confidence_level": item.get("confidence_level", "high"),
@@ -541,6 +686,7 @@ class SpeechEngine:
                 "orientation": item.get("orientation", "horizontal"),
                 "bbox": item["bbox"],
                 "panel_bbox": item["panel_bbox"],
+                "fused_bubble_ids": item.get("fused_bubble_ids", []),
                 "audio_url": audio_url,
                 "audio_duration": round(duration, 2)
             }

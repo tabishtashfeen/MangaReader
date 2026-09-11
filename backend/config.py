@@ -15,6 +15,7 @@ for directory in [DATA_DIR, SERIES_DIR, AUDIO_DIR]:
 
 SERIES_COLLECTION_FILE = DATA_DIR / "series_collection.json"
 ACTIVE_SERIES_FILE = DATA_DIR / "active_series.json"
+SETTINGS_FILE = DATA_DIR / "settings.json"
 
 DEFAULT_MANGA_URL = ""
 DEFAULT_MANGA_NAME = ""
