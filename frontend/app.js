@@ -170,6 +170,7 @@ class MotionMangaApp {
     this.btnCloseCast = document.getElementById("btn-close-cast");
     this.castCardsList = document.getElementById("cast-cards-list");
     this.btnSaveCast = document.getElementById("btn-save-cast");
+    this.btnSyncAnilist = document.getElementById("btn-sync-anilist");
 
     // Crawler Drawer
     this.drawerCrawler = document.getElementById("drawer-crawler");
@@ -865,6 +866,20 @@ class MotionMangaApp {
     this.btnOpenCast.addEventListener("click", () => this.openCastStudio());
     this.btnCloseCast.addEventListener("click", () => this.modalCast.classList.remove("open"));
     this.btnSaveCast.addEventListener("click", () => this.saveCastSettings());
+    if (this.btnSyncAnilist) {
+      this.btnSyncAnilist.addEventListener("click", async () => {
+        try {
+          const res = await fetch("/api/series/sync_anilist", { method: "POST" });
+          if (!res.ok) throw new Error("Failed to sync characters from Anilist");
+          const data = await res.json();
+          this.show(`Synced ${data.count} characters from Anilist successfully.`, "success");
+          this.openCastStudio();
+        } catch (err) {
+          console.error(err);
+          this.show(err.message, "error");
+        }
+      });
+    }
 
     this.btnOpenCrawler.addEventListener("click", () => this.openCrawlerDrawer());
     this.btnCloseCrawler.addEventListener("click", () => this.drawerCrawler.classList.remove("open"));
