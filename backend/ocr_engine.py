@@ -93,8 +93,9 @@ class CompositeOCREngine:
     def __init__(self):
         self.primary_engine = PaddleOCREngine()
         self.fallback_engine = RapidOCREngine(use_cls=False)
+        self.last_engine_used: str = "None"
 
-    def extract_text(self, image_source: Union[str, Path, np.ndarray], force_engine: Optional[str] = None) -> List[Tuple[List[List[float]], str, float]]:
+    def extract_text(self, image_source: Union[str, Path, np.ndarray], force_engine: Optional[str] = None, silent: bool = False) -> List[Tuple[List[List[float]], str, float]]:
         # Load image if file path
         if isinstance(image_source, (str, Path)):
             img = cv2.imread(str(image_source))
@@ -107,12 +108,28 @@ class CompositeOCREngine:
 
         # 1. Force engine override if specified
         if force_engine == "rapidocr":
-            return self.fallback_engine.extract(img)
+            results = self.fallback_engine.extract(img)
+            self.last_engine_used = "RapidOCR (forced)"
+            if not silent:
+                avg_score = (sum(r[2] for r in results) / len(results)) if results else 0.0
+                print(f"[CompositeOCREngine] Used OCR Engine: RapidOCR (forced) -> {len(results)} text items extracted (avg confidence: {avg_score:.2f}).")
+            return results
         if force_engine == "paddleocr":
             if self.primary_engine.is_available():
-                return self.primary_engine.extract(img)
-            print("[CompositeOCREngine] PaddleOCR requested but unavailable, falling back to RapidOCR.")
-            return self.fallback_engine.extract(img)
+                results = self.primary_engine.extract(img)
+                self.last_engine_used = "PaddleOCR (forced)"
+                if not silent:
+                    avg_score = (sum(r[2] for r in results) / len(results)) if results else 0.0
+                    print(f"[CompositeOCREngine] Used OCR Engine: PaddleOCR (forced) -> {len(results)} text items extracted (avg confidence: {avg_score:.2f}).")
+                return results
+            if not silent:
+                print("[CompositeOCREngine] PaddleOCR requested but unavailable, falling back to RapidOCR.")
+            results = self.fallback_engine.extract(img)
+            self.last_engine_used = "RapidOCR (forced PaddleOCR unavailable)"
+            if not silent:
+                avg_score = (sum(r[2] for r in results) / len(results)) if results else 0.0
+                print(f"[CompositeOCREngine] Used OCR Engine: RapidOCR (fallback after forced PaddleOCR unavailable) -> {len(results)} text items extracted (avg confidence: {avg_score:.2f}).")
+            return results
 
         # 2. Try Primary (PaddleOCR)
         if self.primary_engine.is_available():
@@ -122,13 +139,27 @@ class CompositeOCREngine:
                     avg_score = sum(r[2] for r in results) / len(results)
                     # If PaddleOCR confidence is solid (>= 0.55), use it
                     if avg_score >= 0.55:
+                        self.last_engine_used = "PaddleOCR (Primary)"
+                        if not silent:
+                            print(f"[CompositeOCREngine] Used OCR Engine: PaddleOCR (Primary) -> {len(results)} text items extracted (avg confidence: {avg_score:.2f}).")
                         return results
-                    print(f"[CompositeOCREngine] PaddleOCR confidence low ({avg_score:.2f}), triggering RapidOCR fallback.")
+                    if not silent:
+                        print(f"[CompositeOCREngine] PaddleOCR confidence low ({avg_score:.2f} < 0.55), triggering RapidOCR fallback.")
+                else:
+                    if not silent:
+                        print("[CompositeOCREngine] PaddleOCR returned 0 items, triggering RapidOCR fallback.")
             except Exception as e:
-                print(f"[CompositeOCREngine] Primary OCR exception: {e}")
+                if not silent:
+                    print(f"[CompositeOCREngine] Primary OCR exception: {e}, falling back to RapidOCR.")
 
         # 3. Secondary Fallback: RapidOCR
-        return self.fallback_engine.extract(img)
+        results = self.fallback_engine.extract(img)
+        avg_score = (sum(r[2] for r in results) / len(results)) if results else 0.0
+        reason = "Primary unavailable" if not self.primary_engine.is_available() else "Primary fallback"
+        self.last_engine_used = f"RapidOCR ({reason})"
+        if not silent:
+            print(f"[CompositeOCREngine] Used OCR Engine: RapidOCR ({reason}) -> {len(results)} text items extracted (avg confidence: {avg_score:.2f}).")
+        return results
 
     def __call__(self, image_source: Union[str, Path, np.ndarray], force_engine: Optional[str] = None):
         """Allows calling composite_ocr_engine(img) returning (results, None) for drop-in compatibility."""
@@ -151,7 +182,7 @@ class CompositeOCREngine:
         best_score = -1.0
 
         for rot_deg, rot_img in rotations:
-            results = self.extract_text(rot_img)
+            results = self.extract_text(rot_img, silent=True)
             if not results:
                 continue
             # Calculate aggregate score (weight text length and confidence)
@@ -164,6 +195,7 @@ class CompositeOCREngine:
                 best_results = results
                 best_rot = rot_deg
 
+        print(f"[CompositeOCREngine] Rotation voting completed: Best angle {best_rot}° using {self.last_engine_used} -> {len(best_results)} items (score: {best_score:.2f}).")
         return best_results, best_rot
 
 composite_ocr_engine = CompositeOCREngine()

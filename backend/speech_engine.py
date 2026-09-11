@@ -478,6 +478,7 @@ class SpeechEngine:
 
         # Full on-device Composite OCR extraction with Layout & Reading Order Intelligence
         ocr = get_ocr_engine()
+        print(f"[SpeechEngine] Starting layout & OCR pipeline for chapter '{slug}' ({len(pages)} pages)...")
         for p in pages:
             page_idx = p["index"]
             page_path = chapter_dir / "pages" / p["filename"]
@@ -519,6 +520,9 @@ class SpeechEngine:
 
                     # 3. Composite OCR text extraction
                     results, _ = ocr(str(page_path))
+                    engine_used = getattr(ocr, "last_engine_used", "CompositeOCR")
+                    item_count = len(results) if results else 0
+                    print(f"[SpeechEngine] Page {page_idx}: OCR executed via {engine_used} ({item_count} text items detected).")
                     if results:
                         bubbles = self.cluster_ocr_boxes_into_bubbles(
                             results, pw, ph, reading_direction=reading_dir, panels=detected_panels
