@@ -70,7 +70,7 @@ def detect_bubble_orientation(xmin: float, ymin: float, xmax: float, ymax: float
     if text:
         stripped = text.strip()
         lines = [l for l in stripped.splitlines() if l.strip()]
-        if len(lines) >= 2 and (sum(len(l) for l in lines) / len(lines)) <= 2.5:
+        if len(lines) >= 2 and (sum(len(l) for l in lines) / len(lines)) <= 2.0:
             return "vertical"
 
     if is_vertical_aspect(w, h) or h >= w * 1.25:

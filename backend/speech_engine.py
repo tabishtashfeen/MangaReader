@@ -41,137 +41,7 @@ class SpeechEngine:
     def __init__(self):
         pass
 
-    def attribute_speaker(self, text: str, prev_speaker: str = "Narrator", series_slug: str = "", text_type: str = "dialogue") -> str:
-        """
-        Intelligently infers who is speaking based on lexical clues, tone, text type, and active character roles.
-        Supports both generic manga dialogues and series-specific cast configurations.
-        """
-        if text_type in ["narration", "scene_text"]:
-            return "Narrator"
 
-        clean_text = text.strip()
-        upper = clean_text.upper()
-        lower = clean_text.lower()
-
-        # Title or chapter header
-        if upper in ["HEAVY KNIGHT", "THE EXILED REINCARNATED HEAVY KNIGHT", "DIVINE BLESSING CEREMONY"]:
-            return "Narrator"
-
-        # 1. Series-specific rules for Exiled Heavy Knight
-        if "exiled" in series_slug.lower() or "heavy_knight" in series_slug.lower():
-            # Elma first-person inner monologue or gaming knowledge
-            if (clean_text.startswith("(") and clean_text.endswith(")")) or any(k in lower for k in [
-                "magic world", "my past life", "previous life", "game setting", "skill tree", "synergy", "status",
-                "whenever i saw", "i, as the heir", "i feel a strange sense", "deja vu", "crap, i mix up",
-                "bad feeling i had", "i did it, father", "favorite class", "online game", "vr supported", "vrmmo"
-            ]):
-                return "Elma"
-
-            if any(k in lower for k in ["bastard of a father", "heartless", "lost everything", "my home", "my family", "i still have", "watch me", "unrivaled"]):
-                return "Elma"
-
-            if any(w in lower for w in [
-                "betrayed my expectations", "bring nothing but shame", "don't let me see your face",
-                "cut your head off", "successor of the edvan", "weakling", "strip you", "banished",
-                "leave this estate", "how dare", "insolent", "disgrace", "faulty class", "what a faulty",
-                "will bestow a powerful", "you are my child"
-            ]):
-                return "Lord Edvan"
-
-            if any(w in lower for w in [
-                "baptism", "decree of the gods", "perform the baptism", "provide you a class", "o divine light",
-                "reveal unto us", "pedestal", "sacred"
-            ]):
-                return "Priest"
-
-            if "elma sama" in lower or "elma-sama" in lower or "robbed your talent" in lower:
-                return "Maris"
-
-            if "heavy knight" in lower:
-                if any(k in lower for k in ["disgrace", "coward", "trash", "fool", "unforgivable", "useless", "faulty", "hell does"]):
-                    return "Lord Edvan"
-                return "Elma"
-
-            if any(w in lower for w in ["guild", "quest", "dungeon", "receptionist", "adventurer", "rank", "commission"]):
-                return "Adventurer Guildmaster"
-
-            if len(clean_text.split()) > 16 and not any(p in clean_text for p in ['"', "'", "!", "?"]):
-                return "Narrator"
-
-            return prev_speaker or "Narrator"
-
-        # 2. Series-specific rules for Chainsaw Man
-        if "chainsaw" in series_slug.lower():
-            if any(k in lower for k in ["denji-kun", "good dog", "good boy", "listen to me", "my pet", "public safety division"]):
-                return "Makima"
-            if any(k in lower for k in ["woof", "bark", "whimper", "snort"]):
-                return "Pochita"
-            if any(k in lower for k in ["blood", "bow before me", "tis my", "meowzy", "human scum", "nobel prize"]):
-                return "Power"
-            if any(k in lower for k in ["gun devil", "kon", "fox devil", "curse devil", "hayakawa", "stop doing that denji"]):
-                return "Aki Hayakawa"
-            if any(k in lower for k in ["pochita", "toast", "jam", "devil hunter", "debt", "slice", "chainsaw", "boobs", "touch", "eat good food", "a normal life"]):
-                return "Denji"
-            if clean_text.startswith("(") and clean_text.endswith(")"):
-                return "Denji"
-            if len(clean_text.split()) > 16 and not any(p in clean_text for p in ['"', "'", "!", "?"]):
-                return "Narrator"
-            return prev_speaker or "Narrator"
-
-        # 3. Generic Speaker Attribution for any manga series
-        if series_slug and series_slug != voice_registry.current_series_slug:
-            voice_registry.load_characters(series_slug)
-        active_chars = list(voice_registry.characters.keys())
-        proto_name = next((c for c in active_chars if c in ["Protagonist", "Hero"] or "lead" in c.lower()), "Protagonist")
-        heroine_name = next((c for c in active_chars if c in ["Heroine", "Female Lead"] or "female" in c.lower()), "Heroine")
-        rival_name = next((c for c in active_chars if c in ["Rival", "Warrior", "Antagonist"]), "Rival")
-        elder_name = next((c for c in active_chars if c in ["Elder", "Mentor", "Master"]), "Elder")
-        narrator_name = next((c for c in active_chars if "narrator" in c.lower()), "Narrator")
-
-        # Long descriptive sentences without quotes or exclamations -> Narrator
-        if len(text.split()) > 16 and not any(p in text for p in ['"', "'", "!", "?"]):
-            return narrator_name
-
-        # Scene transitions or chapter headers
-        if any(lower.startswith(prefix) for prefix in ["meanwhile", "at that time", "chapter", "episode", "the next day", "years later", "in the year"]):
-            return narrator_name
-
-        # Internal monologue (in parentheses or brackets) -> Protagonist thoughts
-        if (text.startswith("(") and text.endswith(")")) or (text.startswith("[") and text.endswith("]")):
-            return proto_name
-
-        # Hero internal thoughts / determination
-        if any(k in lower for k in ["i will", "i must", "my power", "my strength", "my past", "i can't give up", "i have to", "my choice"]):
-            return proto_name
-
-        # Aggressive shouting / antagonist decrees
-        if any(w in lower for w in ["bastard", "die!", "fool", "kill him", "weakling", "insolent", "curse you", "useless trash", "kneel"]):
-            return rival_name if rival_name in active_chars else proto_name
-
-        # Elder / Mentor / Authority
-        if any(w in lower for w in ["young man", "young lady", "listen carefully", "remember this", "in my youth", "my disciple", "heed my words"]):
-            return elder_name if elder_name in active_chars else narrator_name
-
-        # Female speech indicators
-        if any(w in lower for w in ["big brother", "onii-chan", "oppa", "darling", "he's so", "my prince", "lady", "sister"]):
-            return heroine_name if heroine_name in active_chars else proto_name
-
-        # Direct name vocative: "Hey [Name]!" means speaker is NOT [Name]
-        for name in active_chars:
-            if re.search(rf'\b{re.escape(name)}\b', text, re.IGNORECASE):
-                if name == proto_name:
-                    return heroine_name if prev_speaker != heroine_name else rival_name
-                return proto_name
-
-        # Conversational alternation
-        if prev_speaker == proto_name and heroine_name in active_chars:
-            return heroine_name
-        elif prev_speaker == heroine_name:
-            return proto_name
-        elif prev_speaker == rival_name:
-            return proto_name
-
-        return prev_speaker or narrator_name
 
     def cluster_ocr_boxes_into_bubbles(self, ocr_results: List[Any], img_w: int, img_h: int, reading_direction: str = "rtl", panels: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
         """
@@ -201,6 +71,8 @@ class SpeechEngine:
             ys = [p[1] for p in box]
             xmin, xmax = min(xs), max(xs)
             ymin, ymax = min(ys), max(ys)
+            if xmax <= xmin or ymax <= ymin:
+                continue
             w = max(1.0, xmax - xmin)
             h = max(1.0, ymax - ymin)
             orientation = detect_bubble_orientation(xmin, ymin, xmax, ymax, text=clean_text)
@@ -477,9 +349,21 @@ class SpeechEngine:
         chapter_dialogue_graph = BubbleFlowGraph()
 
         # Full on-device Composite OCR extraction with Layout & Reading Order Intelligence
+        import time
         ocr = get_ocr_engine()
-        print(f"[SpeechEngine] Starting layout & OCR pipeline for chapter '{slug}' ({len(pages)} pages)...")
+        t_chapter_ocr_start = time.perf_counter()
+        ocr_engine_stats = {}
+        total_ocr_ms = 0.0
+        total_layout_ms = 0.0
+        total_items_found = 0
+
+        print(f"[SpeechEngine] ========================================================")
+        print(f"[SpeechEngine] Starting Layout & OCR Pipeline for '{slug}' ({len(pages)} pages)...")
+        print(f"[SpeechEngine] Engine configured: {getattr(ocr, 'default_engine', 'rapidocr').upper()} (Primary High-Speed) with Fallback")
+        print(f"[SpeechEngine] ========================================================")
+
         for p in pages:
+            t_page_start = time.perf_counter()
             page_idx = p["index"]
             page_path = chapter_dir / "pages" / p["filename"]
             pw = p.get("width", 800)
@@ -488,7 +372,11 @@ class SpeechEngine:
             if ocr and page_path.exists():
                 try:
                     # 1. Layout Detection (Panels, Bubbles, Narration boxes, SFX)
+                    t_layout_start = time.perf_counter()
                     layout = layout_engine.detect_layout(str(page_path))
+                    layout_ms = (time.perf_counter() - t_layout_start) * 1000
+                    total_layout_ms += layout_ms
+
                     detected_panels = layout.get("panels", [])
                     detected_bubbles = layout.get("speech_bubbles", [])
                     detected_narration = layout.get("narration_boxes", [])
@@ -519,10 +407,17 @@ class SpeechEngine:
                     })
 
                     # 3. Composite OCR text extraction
-                    results, _ = ocr(str(page_path))
+                    t_ocr_start = time.perf_counter()
+                    results, _ = ocr(str(page_path), silent=True)
+                    ocr_ms = (time.perf_counter() - t_ocr_start) * 1000
+                    total_ocr_ms += ocr_ms
                     engine_used = getattr(ocr, "last_engine_used", "CompositeOCR")
+                    ocr_engine_stats[engine_used] = ocr_engine_stats.get(engine_used, 0) + 1
                     item_count = len(results) if results else 0
-                    print(f"[SpeechEngine] Page {page_idx}: OCR executed via {engine_used} ({item_count} text items detected).")
+                    total_items_found += item_count
+                    avg_conf = getattr(ocr, "last_avg_confidence", 0.0)
+
+                    t_cluster_start = time.perf_counter()
                     if results:
                         bubbles = self.cluster_ocr_boxes_into_bubbles(
                             results, pw, ph, reading_direction=reading_dir, panels=detected_panels
@@ -570,8 +465,31 @@ class SpeechEngine:
                             chapter_dialogue_graph.add_edge(edge["source"], edge["target"], edge.get("relation", "reading_flow"))
 
                         dialogue_queue.extend(reconstructed_items)
+
+                    cluster_ms = (time.perf_counter() - t_cluster_start) * 1000
+                    page_ms = (time.perf_counter() - t_page_start) * 1000
+                    print(f"[SpeechEngine] [Page {page_idx:02d}/{len(pages):02d}] Total: {page_ms:5.0f}ms | Layout: {layout_ms:4.0f}ms | OCR ({engine_used}): {ocr_ms:4.0f}ms ({item_count:2d} items, conf {avg_conf:.2f}) | Flow: {cluster_ms:4.0f}ms")
+
+                    if progress_callback:
+                        try:
+                            pct = int((page_idx / len(pages)) * 40)
+                            progress_callback(pct, f"OCR Page {page_idx}/{len(pages)} ({ocr_ms:.0f}ms)")
+                        except Exception:
+                            pass
+
                 except Exception as e:
                     print(f"[SpeechEngine] OCR / Layout issue on page {page_idx}: {e}")
+
+        total_chapter_ocr_time = time.perf_counter() - t_chapter_ocr_start
+        avg_page_time = (total_chapter_ocr_time / len(pages)) if pages else 0.0
+        print(f"[SpeechEngine] ========================================================")
+        print(f"[SpeechEngine] Chapter '{slug}' OCR Pipeline Complete!")
+        print(f"[SpeechEngine]   - Total Duration: {total_chapter_ocr_time:.2f}s ({len(pages)} pages, avg {avg_page_time:.2f}s/page)")
+        print(f"[SpeechEngine]   - Layout Time:    {total_layout_ms / 1000:.2f}s")
+        print(f"[SpeechEngine]   - OCR Time:       {total_ocr_ms / 1000:.2f}s")
+        print(f"[SpeechEngine]   - Items Detected: {total_items_found}")
+        print(f"[SpeechEngine]   - Engine Usage:   {ocr_engine_stats}")
+        print(f"[SpeechEngine] ========================================================")
 
         # Save layout cache for chapter if pages processed
         if chapter_layout["pages"]:

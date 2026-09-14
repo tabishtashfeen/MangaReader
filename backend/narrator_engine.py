@@ -57,6 +57,14 @@ SCENE_EMOTION_TEMPLATES: Dict[Tuple[str, str], List[str]] = {
         "{speaker}'s formal decree resonated through the audience chamber.",
         "Addressing the high lords with practiced composure, {speaker} spoke:",
     ],
+    ("royal_hall", "sadness"): [
+        "A heavy silence fell over the throne room as {speaker} confessed softly:",
+        "Looking down at the marble floor, {speaker}'s voice cracked with sorrow:",
+    ],
+    ("royal_hall", "joy"): [
+        "A triumphant smile graced {speaker}'s face as they addressed the cheering court:",
+        "The gilded hall seemed to brighten as {speaker} announced warmly:",
+    ],
 
     # Church
     ("church", "solemn"): [
@@ -70,6 +78,10 @@ SCENE_EMOTION_TEMPLATES: Dict[Tuple[str, str], List[str]] = {
     ("church", "joy"): [
         "Basking in the warm celestial glow of the chapel, {speaker} proclaimed with joyous praise:",
         "A radiant smile crossed {speaker}'s face as the divine bells chimed:",
+    ],
+    ("church", "sadness"): [
+        "Kneeling before the altar, tears streaming down their face, {speaker} whispered:",
+        "The echoes of the cathedral felt utterly hollow as {speaker} mourned:",
     ],
 
     # Battle
@@ -86,6 +98,14 @@ SCENE_EMOTION_TEMPLATES: Dict[Tuple[str, str], List[str]] = {
         "The shockwave blasted across the crater as {speaker} gasped in stunned disbelief:",
         "Stumbling through the dust, eyes wide with horror, {speaker} coughed out:",
     ],
+    ("battle", "sadness"): [
+        "Falling to their knees amidst the devastation, {speaker} cried out in despair:",
+        "Clutching their fallen comrade, {speaker}'s voice broke over the sounds of war:",
+    ],
+    ("battle", "joy"): [
+        "Thrusting their weapon into the air in victory, {speaker} cheered:",
+        "The tide of battle turning, {speaker} laughed in adrenaline-fueled triumph:",
+    ],
 
     # Forest
     ("forest", "fear"): [
@@ -99,6 +119,14 @@ SCENE_EMOTION_TEMPLATES: Dict[Tuple[str, str], List[str]] = {
     ("forest", "peaceful"): [
         "Beneath the dappled sunlight filtering through the canopy, {speaker} remarked softly:",
         "Enjoying the gentle woodland breeze, {speaker} commented pleasantly:",
+    ],
+    ("forest", "sadness"): [
+        "The vibrant woods seemed suddenly cold and gray as {speaker} wept quietly:",
+        "Leaning against an ancient oak, {speaker} sighed with heavy regret:",
+    ],
+    ("forest", "joy"): [
+        "Skipping lightly along the mossy path, {speaker} laughed brightly:",
+        "The forest seemed to come alive around them as {speaker} exclaimed:",
     ],
 
     # Dungeon

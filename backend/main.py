@@ -113,46 +113,67 @@ async def serve_legacy_chapter_static(full_path: str):
                 return FileResponse(target)
     raise HTTPException(status_code=404, detail="Chapter static file not found")
 
-# Sequential Auto-Downloader Worker State
-sequential_worker = {
-    "is_running": False,
-    "current_slug": None,
-    "completed_slugs": [],
-    "total_target": 0
-}
+WORKER_STATE_FILE = DATA_DIR / "worker_state.json"
 
-# Batch Chapter Downloader Worker State
-batch_download_worker = {
-    "is_running": False,
-    "series_slug": None,
-    "series_title": None,
-    "current_slug": None,
-    "current_index": 0,
-    "total_target": 0,
-    "completed_slugs": [],
-    "failed_slugs": [],
-    "queue": []
-}
+def load_worker_state():
+    default_state = {
+        "sequential_worker": {
+            "is_running": False, "current_slug": None, "completed_slugs": [], "total_target": 0
+        },
+        "batch_download_worker": {
+            "is_running": False, "series_slug": None, "series_title": None, "current_slug": None,
+            "current_index": 0, "total_target": 0, "completed_slugs": [], "failed_slugs": [], "queue": []
+        },
+        "download_progress": {
+            "is_active": False,
+            "slug": "",
+            "chapter_title": "",
+            "series_title": "",
+            "phase": "idle",
+            "pages_current": 0,
+            "pages_total": 0,
+            "pages_percent": 0,
+            "tts_current": 0,
+            "tts_total": 0,
+            "tts_percent": 0,
+            "tts_speaker": "",
+            "tts_text": "",
+            "tts_engine": "Kokoro-82M ONNX",
+            "message": "Ready",
+            "error": None
+        }
+    }
+    if WORKER_STATE_FILE.exists():
+        try:
+            with open(WORKER_STATE_FILE, "r", encoding="utf-8") as f:
+                saved = json.load(f)
+                # Recover state but reset running flags to false on server restart
+                if "batch_download_worker" in saved:
+                    saved["batch_download_worker"]["is_running"] = False
+                if "sequential_worker" in saved:
+                    saved["sequential_worker"]["is_running"] = False
+                if "download_progress" in saved:
+                    saved["download_progress"]["is_active"] = False
+                return saved
+        except Exception as e:
+            print(f"[StateManager] Failed to load state: {e}")
+    return default_state
 
-# Real-time Image Download & Kokoro TTS Progress State
-download_progress = {
-    "is_active": False,
-    "slug": "",
-    "chapter_title": "",
-    "series_title": "",
-    "phase": "idle",  # "downloading_pages", "running_ocr", "synthesizing_tts", "completed", "error"
-    "pages_current": 0,
-    "pages_total": 0,
-    "pages_percent": 0,
-    "tts_current": 0,
-    "tts_total": 0,
-    "tts_percent": 0,
-    "tts_speaker": "",
-    "tts_text": "",
-    "tts_engine": "Kokoro-82M ONNX",
-    "message": "Ready",
-    "error": None
-}
+_state = load_worker_state()
+sequential_worker = _state["sequential_worker"]
+batch_download_worker = _state["batch_download_worker"]
+download_progress = _state["download_progress"]
+
+def save_worker_state():
+    try:
+        with open(WORKER_STATE_FILE, "w", encoding="utf-8") as f:
+            json.dump({
+                "sequential_worker": sequential_worker,
+                "batch_download_worker": batch_download_worker,
+                "download_progress": download_progress
+            }, f, indent=2)
+    except Exception as e:
+        print(f"[StateManager] Failed to save state: {e}")
 
 def update_download_page_progress(data: dict):
     download_progress["is_active"] = True
@@ -1762,6 +1783,7 @@ async def run_batch_chapter_downloader(
 
         batch_download_worker["current_slug"] = slug
         batch_download_worker["current_index"] = idx
+        save_worker_state()
 
         ch_title = slug.replace("_", " ")
 
@@ -1808,6 +1830,7 @@ async def run_batch_chapter_downloader(
         except Exception as e:
             print(f"[BatchDownloader] Error downloading {slug}: {e}")
             batch_download_worker["failed_slugs"].append({"slug": slug, "error": str(e)})
+            save_worker_state()
             download_progress["error"] = str(e)
             await asyncio.sleep(2.0)
 
@@ -1816,6 +1839,7 @@ async def run_batch_chapter_downloader(
     download_progress["is_active"] = False
     download_progress["phase"] = "completed"
     download_progress["message"] = f"Batch download finished! {len(batch_download_worker['completed_slugs'])}/{len(queue)} chapters ready."
+    save_worker_state()
 
 class BatchDownloadRequest(BaseModel):
     series_slug: Optional[str] = None
@@ -1866,6 +1890,7 @@ def stop_batch_download():
     """Stops the batch download worker and clears active task."""
     batch_download_worker["is_running"] = False
     download_progress["is_active"] = False
+    save_worker_state()
     return {"status": "stopping", "worker": batch_download_worker}
 
 

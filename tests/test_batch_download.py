@@ -23,7 +23,11 @@ class TestBatchDownload(unittest.TestCase):
         res = self.client.post("/api/chapters/batch_download", json={"chapter_slugs": []})
         self.assertEqual(res.status_code, 400)
 
-    def test_batch_download_start_and_stop(self):
+    from unittest.mock import patch
+
+    @patch("backend.main.scraper.download_chapter")
+    @patch("backend.main.speech_engine.generate_timeline_for_chapter")
+    def test_batch_download_start_and_stop(self, mock_tts, mock_download):
         # Starting with dummy slugs
         res = self.client.post(
             "/api/chapters/batch_download",

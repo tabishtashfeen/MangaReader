@@ -131,6 +131,12 @@ class ParallaxVFXEngine {
         this.renderDivineBeams();
       } else if (this.vfxMode === "shield") {
         this.renderShieldAura();
+      } else if (this.vfxMode === "snow") {
+        this.renderSnow();
+      } else if (this.vfxMode === "ash") {
+        this.renderAsh();
+      } else if (this.vfxMode === "dust") {
+        this.renderDustMotes();
       } else {
         this.renderAmbientParticles();
       }
@@ -278,6 +284,69 @@ class ParallaxVFXEngine {
     this.ctx.fill();
 
     this.renderAmbientParticles();
+    this.ctx.restore();
+  }
+
+  renderDustMotes() {
+    this.ctx.save();
+    this.particles.forEach((p) => {
+      p.y -= p.speedY * 0.3; // Slow float up
+      p.x += Math.sin(Date.now() / 1000 + p.hue) * 0.2; // Gentle sway
+
+      if (p.y < 0) p.y = this.canvas.height;
+      
+      this.ctx.beginPath();
+      this.ctx.arc(p.x, p.y, p.radius * 0.8, 0, Math.PI * 2);
+      this.ctx.fillStyle = `rgba(255, 230, 150, ${p.alpha * 0.8})`; // Golden dust
+      this.ctx.shadowBlur = 10;
+      this.ctx.shadowColor = `rgba(255, 200, 100, 0.4)`;
+      this.ctx.fill();
+    });
+    this.ctx.restore();
+  }
+
+  renderSnow() {
+    this.ctx.save();
+    this.particles.forEach((p) => {
+      p.y += p.speedY * 1.5; // Fall down
+      p.x += Math.sin(Date.now() / 800 + p.hue) * 0.8; // Sway left/right
+
+      if (p.y > this.canvas.height) {
+        p.y = 0;
+        p.x = Math.random() * this.canvas.width;
+      }
+      
+      this.ctx.beginPath();
+      this.ctx.arc(p.x, p.y, p.radius * 1.5, 0, Math.PI * 2);
+      this.ctx.fillStyle = `rgba(255, 255, 255, ${p.alpha * 1.2})`;
+      this.ctx.shadowBlur = 6;
+      this.ctx.shadowColor = `rgba(255, 255, 255, 0.8)`;
+      this.ctx.fill();
+    });
+    this.ctx.restore();
+  }
+
+  renderAsh() {
+    this.ctx.save();
+    this.particles.forEach((p) => {
+      p.y -= p.speedY * 2.5; // Fast rise
+      p.x += (Math.random() - 0.5) * 2; // Erratic jitter
+
+      if (p.y < 0) {
+        p.y = this.canvas.height;
+        p.x = Math.random() * this.canvas.width;
+      }
+      
+      this.ctx.beginPath();
+      this.ctx.arc(p.x, p.y, p.radius * 1.2, 0, Math.PI * 2);
+      this.ctx.fillStyle = `rgba(150, 150, 150, ${p.alpha})`; // Grey ash
+      if (Math.random() > 0.95) {
+        this.ctx.fillStyle = `rgba(255, 100, 50, ${p.alpha})`; // Occasional embers
+      }
+      this.ctx.shadowBlur = 4;
+      this.ctx.shadowColor = `rgba(255, 50, 0, 0.5)`;
+      this.ctx.fill();
+    });
     this.ctx.restore();
   }
 }

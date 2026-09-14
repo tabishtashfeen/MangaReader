@@ -818,14 +818,14 @@ class MotionMangaApp {
       if (e.code === "Space") {
         e.preventDefault();
         this.togglePlayPause();
-      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+      } else if (e.code === "ArrowRight" || e.code === "KeyD" || e.code === "KeyJ") {
         e.preventDefault();
         if (isRtl) {
           this.prevDialogue();
         } else {
           this.nextDialogue();
         }
-      } else if (e.code === "ArrowLeft" || e.code === "KeyA") {
+      } else if (e.code === "ArrowLeft" || e.code === "KeyA" || e.code === "KeyK") {
         e.preventDefault();
         if (isRtl) {
           this.nextDialogue();
@@ -1779,8 +1779,23 @@ class MotionMangaApp {
           const sfxWord = text.includes("impossible") ? "*IMPOSSIBLE!*" : (text.includes("disgrace") ? "*DISGRACE!*" : "*IMPACT!*");
           window.parallaxVFX.triggerComicSFX(sfxWord, cx, cy - 0.08, "#f87171");
         }
+      } else if (text.includes("sad") || text.includes("cold") || text.includes("alone") || text.includes("sorrow") || text.includes("grief") || text.includes("tear") || text.includes("cry") || text.includes("lonely")) {
+        if (window.parallaxVFX) window.parallaxVFX.setVFXMode("snow");
+      } else if (text.includes("fire") || text.includes("burn") || text.includes("ash") || text.includes("rage") || text.includes("destroy") || text.includes("ruin") || text.includes("hell")) {
+        if (window.parallaxVFX) window.parallaxVFX.setVFXMode("ash");
+      } else if (text.includes("peace") || text.includes("quiet") || text.includes("calm") || text.includes("gentle") || text.includes("warm") || text.includes("soft") || text.includes("breeze")) {
+        if (window.parallaxVFX) window.parallaxVFX.setVFXMode("dust");
       } else {
         if (window.parallaxVFX) window.parallaxVFX.setVFXMode("ambient");
+      }
+
+      // Phase 7: Dynamic Voice Reverb Activation
+      if (window.audioManager.voiceReverbSend) {
+        if (text.includes("church") || text.includes("dungeon") || text.includes("hall") || text.includes("cave") || text.includes("echo")) {
+          window.audioManager.voiceReverbSend.gain.setValueAtTime(0.5, window.audioManager.ctx.currentTime);
+        } else {
+          window.audioManager.voiceReverbSend.gain.setValueAtTime(0.001, window.audioManager.ctx.currentTime);
+        }
       }
     }
 
@@ -1790,6 +1805,14 @@ class MotionMangaApp {
         if (this.isPlaying) this.onAudioEnded();
       }, (item.audio_duration || 2.5) * 1000);
       return;
+    }
+
+    // Phase 7: Precision Camera Synchronization
+    const duration = item.audio_duration || 2.5;
+    if (this.cinemaImg) {
+      // Apply the precise timing to the scale transform
+      this.cinemaImg.style.transitionDuration = `${duration}s`;
+      this.cinemaImg.style.transform = `scale(1.15) translate(0%, 0%)`;
     }
 
     this.audioPlayer.src = item.audio_url;
@@ -3026,6 +3049,14 @@ class MotionMangaApp {
       const item = this.timeline[this.currentDialogueIndex];
       if (item && item.speaker === characterName && this.btnFavoriteSpeaker) {
         this.btnFavoriteSpeaker.classList.toggle("is-favorite", data.is_favorite);
+        
+        // Play pulse animation
+        this.btnFavoriteSpeaker.classList.remove("pulse-anim");
+        // Force reflow to restart animation
+        void this.btnFavoriteSpeaker.offsetWidth;
+        this.btnFavoriteSpeaker.classList.add("pulse-anim");
+        setTimeout(() => this.btnFavoriteSpeaker.classList.remove("pulse-anim"), 300);
+
         const star = this.btnFavoriteSpeaker.querySelector(".star-icon");
         if (star) star.textContent = data.is_favorite ? "★" : "☆";
       }

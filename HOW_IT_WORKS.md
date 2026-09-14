@@ -77,7 +77,7 @@ graph TD
         SpeechEng["speech_engine.py (Timeline Orchestrator)"]
         LayoutEng["layout_engine.py (OpenCV & YOLO Layout)"]
         ReadingOrderEng["reading_order_engine.py (RTL Manga & Webtoon)"]
-        OCREng["ocr_engine.py (PaddleOCR & RapidOCR Fallback)"]
+        OCREng["ocr_engine.py (RapidOCR ONNX Primary & PaddleOCR Fallback)"]
         DialogueEng["dialogue_engine.py (Reconstruction & Bubble Graph)"]
         VoiceReg["voice_registry.py (Voice Profiles & SSML)"]
         VoiceDir["voice_director.py (Prosody & Director Styles)"]
@@ -168,9 +168,11 @@ graph TD
    - If the manga URL is non-HTTP (e.g. locally imported `.cbz`/`.zip` comic series without a web link) or network connectivity is unavailable, `_get_local_chapters_fallback()` scans the series' local directory (`data/series/{slug}/chapters/` and legacy `data/chapters/`), returning local chapters seamlessly without throwing 500 errors.
 
 
-### 3.4 RapidOCR, Two-Tier Columnar Clustering & Directional Ordering
-1. Once pages are on disk, `speech_engine.py` executes the advanced comic text detection and dialogue reconstruction pipeline:
-1. **Upright Comic Scanning & Angle Handling:** RapidOCR operates with `use_cls=False`. Because manga pages are scanned in upright orientation, disabling angle classification eliminates 180° inversion hallucinations on stylized uppercase fonts (preventing errors such as inverted readings like `"ITOMSIH"` instead of `"THIS WORLD IS"` or `"WNI"` instead of `"IN MY"`).
+### 3.4 Tuned Composite OCR Engine (RapidOCR ONNX Primary & PaddleOCR Fallback), Two-Tier Columnar Clustering & Directional Ordering
+1. Once pages are on disk, `speech_engine.py` invokes `CompositeOCREngine` (`backend/ocr_engine.py`) to execute advanced comic text detection and dialogue reconstruction:
+   - **Tuned High-Speed Primary / Fallback Hierarchy:** Employs **RapidOCR (ONNX Runtime)** as the default Primary Engine (`mode="fast"`, configurable via `MANGA_OCR_ENGINE`). RapidOCR runs locally on CPU/ONNX in **~0.25–0.50 seconds per page** (yielding a ~40x speedup over heavy deep-learning frameworks). If RapidOCR yields 0 items or low confidence (< 0.40), the pipeline automatically fails over to **PaddleOCR** (v3.x / v2.x).
+   - **Millisecond Latency Telemetry & Chapter Performance Logging:** Every page processed outputs precise telemetry in server logs (`Total: Xms | Layout: Xms | OCR (Engine): Xms (N items, conf 0.XX) | Flow: Xms`), followed by a chapter-level summary upon completion detailing total duration, layout time, OCR inference time, item counts, and engine usage distribution.
+   - **Upright Comic Scanning & Rotation Voting:** RapidOCR operates with `use_cls=False` to eliminate 180° inversion hallucinations on stylized uppercase fonts. High-speed multi-angle rotation voting (`extract_with_rotation_voting` at 0°, 90°, 270°) uses RapidOCR by default to evaluate ambiguous crops in milliseconds without blocking pipeline throughput.
 2. **Pre-Cleaning & Manga Glyphs Repair (`clean_manga_ocr_text`):**
    - **Manga Glyph & Letter Confusions:** Normalizes fused or missing initial letters (`NMY` / `WNI` $\rightarrow$ `IN MY`, `ASI` / `ASITHE` $\rightarrow$ `AS THE`), strips noise glyphs wedged inside words (`THEfSAME` $\rightarrow$ `THE SAME`), and repairs bullet-to-question mark conversions in title logos (`MAGIC?WORLD` $\rightarrow$ `MAGIC WORLD` without stripping genuine sentence question marks like `me? Never`).
    - **Quotes & Angle Brackets Normalization:** Normalizes Japanese/CJK quote and bracket glyphs (`「」`, `『』`, `«»`, `‹›`, `《》` $\rightarrow$ `<>`, `〈〉` $\rightarrow$ `<>`, `【】` $\rightarrow$ `[]`, `″`, `‶`) into standard ASCII quotes and brackets.
@@ -564,7 +566,7 @@ In alignment with **Phase 6 of the Manga Reader V2 Architecture and Development 
 | [backend/scraper.py](file:///d:/Games/Research/backend/scraper.py) | **Asynchronous Manga Scraper**. Fetches manga chapter indexes from Mangafreak with 301/302 redirect following (`follow_redirects=True`), protects against non-HTTP/local comic URLs with local disk fallback (`_get_local_chapters_fallback`), extracts page image links, downloads images concurrently with cache bypass support (`force_download`), and reports percentage progress callbacks. |
 | [backend/layout_engine.py](file:///d:/Games/Research/backend/layout_engine.py) | **Computer Vision Comic Layout Engine**. Segments comic panels via OpenCV gutter detection and polygon approximation, extracts speech bubbles, rectangular narration boxes, and sound effects, and features a pluggable YOLO ONNX adapter. |
 | [backend/reading_order_engine.py](file:///d:/Games/Research/backend/reading_order_engine.py) | **Direction-Aware Reading Order Engine**. Groups panels into tiers, computes Manga RTL vs. Webtoon top-to-bottom reading order, and establishes intra-panel hierarchical dialogue flow. |
-| [backend/ocr_engine.py](file:///d:/Games/Research/backend/ocr_engine.py) | **Composite OCR Provider**. Orchestrates primary PaddleOCR with automated RapidOCR ONNX fallback, multi-angle rotation voting (0°, 90°, 270°), standardized OCR item schemas, and explicit runtime logging of the active OCR engine and extraction confidence. |
+| [backend/ocr_engine.py](file:///d:/Games/Research/backend/ocr_engine.py) | **Composite OCR Provider**. Orchestrates high-speed primary RapidOCR (ONNX Runtime, ~0.28s/page) with intelligent PaddleOCR fallback, multi-angle rotation voting (0°, 90°, 270°), standardized OCR item schemas, millisecond-precision latency tracking (`last_duration_ms`), and comprehensive runtime telemetry logging per page and chapter. |
 | [backend/dialogue_engine.py](file:///d:/Games/Research/backend/dialogue_engine.py) | **Dialogue Intelligence & Flow Graph Engine**. Implements `BubbleNode` dataclass, `BubbleFlowGraph` DAG, `DialogueReconstructor` multi-bubble merging, `OCRCleanupLayer` Azure OpenAI / offline repair, and `SpeakerIdentifier` multi-modal attribution (tails, character proximity, vocatives, and turn-taking). |
 | [backend/voice_director.py](file:///d:/Games/Research/backend/voice_director.py) | **Voice Intelligence & Director AI Engine**. Implements `EmotionDetector` (7 canonical emotions, intensity scoring, rule/lexicon engine), `CharacterVoiceProfile` (dataclass, normalization, alias resolver, JSON serialization), `ProsodyGenerator` (emotion-driven pitch/speed modulation and pause modeling), and `KokoroVoiceDirector` (6 director styles with raw waveform NumPy DSP: tanh saturation, resampling pitch shift, whisper filter). |
 | [backend/cinematic_engine.py](file:///d:/Games/Research/backend/cinematic_engine.py) | **Cinematic Intelligence & Autonomous Director AI Engine**. Implements `SceneClassifier` (6 canonical scenes, lexicon & visual heuristic scoring, temporal smoothing/hysteresis), `DirectorAI` (multi-modal cinematography mapping emotion/scene/intensity to camera style, zoom, shake, settle time, VFX, and music mood), and `DynamicFocusSystem` (convex bounding hull union, rack-focus cutout aperture geometry, distance-delta camera travel timing). |
@@ -986,3 +988,24 @@ Whenever any file in this repository is modified, added, or refactored:
 2. **Verify Backend Syntax**: Ensure all Python files compile cleanly (`python -m py_compile backend/*.py`).
 3. **Verify Frontend Syntax**: Ensure all JavaScript files pass node checks (`node -c frontend/*.js`).
 4. **Verify Existing Tests**: Execute test scripts in `tests/` (`python tests/test_cinematic_reader.py`).
+  
+## 11. Recent Updates (September 2026)  
+- OCR & Text Extraction: Refined detect_bubble_orientation logic in ocr_cleaner.py (adjusted threshold to =< 2.0) to prevent false-positive vertical classifications. Added missing bounding box dimension checks in speech_engine.py.  
+- Download Pipeline: Made chapter slug matching case-insensitive in scraper.py to handle Mangafreak URL inconsistencies.  
+- Configuration: Fixed set_active_series in config.py to properly handle dictionary payloads from the frontend. 
+  
+- Architecture: Migrated batch downloader and sequential worker state from in-memory global dictionaries to a persistent JSON state manager (data/worker_state.json) to survive server restarts.  
+- Performance: Implemented asyncio.Semaphore(3) in scraper.py to enable concurrent page downloads, significantly speeding up chapter fetching.  
+- Refactoring: Removed legacy dead code attribute_speaker from speech_engine.py as it was fully superseded by SpeakerIdentifier in dialogue_engine.py. 
+  
+- UI/UX: Added CSS keyframes for staggered fade-in entrance animations on dashboard manga covers and enhanced the glassmorphism backdrop-filters.  
+- Backend Data: Migrated the BubbleNode dataclass in dialogue_engine.py to a strict Pydantic BaseModel to enforce strong typing and validation for the OCR pipeline.  
+- Audio Polish: Replaced linear audio ducking curves with exponentialRampToValueAtTime in audio_manager.js for smoother, cinematic volume transitions during speech playback. 
+  
+- Phase 6 VFX Expansions: Added procedural renderSnow, renderAsh, and renderDustMotes weather effects to parallax_vfx.js, dispatched dynamically by scene mood parsing in app.js.  
+- Phase 6 Narrator Enhancements: Expanded SCENE_EMOTION_TEMPLATES in narrator_engine.py with new 'sadness' and 'joy' cinematic prose mappings.  
+- Phase 6 Profiles: Polished toggleFavoriteCharacter button in app.js with a visual CSS .pulse-anim callback upon successful API preference persistence. 
+  
+- Phase 7 Voice Reverb: Implemented synthetic computational voice reverb DSP in audio_manager.js using DelayNode and BiquadFilter loops. Dynamically triggered during church and dungeon scenes via app.js.  
+- Phase 7 Camera Sync: Hardcoded 2.5s sweeps replaced with dynamic inline CSS transition-durations mapped perfectly to the TTS audio_duration.  
+- Phase 7 UX: Added Vim-style keybindings (J, K) for dialogue navigation in app.js. 

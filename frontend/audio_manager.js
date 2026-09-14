@@ -116,6 +116,28 @@ class MotionAudioManager {
       this.voiceGain.gain.setValueAtTime(initialVoice, this.ctx.currentTime);
       this.voiceGain.connect(this.masterGain);
 
+      // 2b. Voice Reverb DSP Network (Phase 7)
+      this.voiceReverbSend = this.ctx.createGain();
+      this.voiceReverbSend.gain.setValueAtTime(0.001, this.ctx.currentTime); // Default off
+      this.voiceGain.connect(this.voiceReverbSend);
+
+      this.reverbDelay = this.ctx.createDelay(2.0);
+      this.reverbDelay.delayTime.value = 0.35;
+
+      this.reverbFilter = this.ctx.createBiquadFilter();
+      this.reverbFilter.type = "lowpass";
+      this.reverbFilter.frequency.value = 1800;
+
+      this.reverbFeedback = this.ctx.createGain();
+      this.reverbFeedback.gain.value = 0.45; // 45% echo decay
+
+      // Route the loop
+      this.voiceReverbSend.connect(this.reverbDelay);
+      this.reverbDelay.connect(this.reverbFilter);
+      this.reverbFilter.connect(this.reverbFeedback);
+      this.reverbFeedback.connect(this.reverbDelay);
+      this.reverbFilter.connect(this.masterGain);
+
       // 3. BGM Bus (Routes musical progressions to Master)
       this.bgmGain = this.ctx.createGain();
       const initialBgm = this.channels.bgm.muted ? 0.0 : this.channels.bgm.volume;
@@ -305,7 +327,7 @@ class MotionAudioManager {
         ? this.channels.bgm.volume * this.ducking.ratio
         : this.channels.bgm.volume;
       this.bgmGain.gain.cancelScheduledValues(now);
-      this.bgmGain.gain.linearRampToValueAtTime(targetBgm, now + transitionTime);
+      this.bgmGain.gain.exponentialRampToValueAtTime(Math.max(0.001, targetBgm), now + transitionTime);
     }
 
     // 2. Duck Ambience Bus
@@ -314,7 +336,7 @@ class MotionAudioManager {
         ? this.channels.ambience.volume * this.ducking.ratio
         : this.channels.ambience.volume;
       this.ambienceGain.gain.cancelScheduledValues(now);
-      this.ambienceGain.gain.linearRampToValueAtTime(targetAmbience, now + transitionTime);
+      this.ambienceGain.gain.exponentialRampToValueAtTime(Math.max(0.001, targetAmbience), now + transitionTime);
     }
   }
 

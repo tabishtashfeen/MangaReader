@@ -12,14 +12,14 @@ from backend.ocr_cleaner import (
     clean_manga_ocr_text, enhance_ocr_text, smart_truecase,
     is_vertical_aspect, detect_bubble_orientation
 )
+from pydantic import BaseModel, Field
 from backend.voice_registry import voice_registry
 
 # ==============================================================================
 # 1. Bubble Node & Flow Graph (Roadmap Section 8)
 # ==============================================================================
 
-@dataclass
-class BubbleNode:
+class BubbleNode(BaseModel):
     """
     Structured dialogue graph node representing a manga text element.
     Tracks reading order, geometric bounds, speaker attribution, and reading continuity.
@@ -29,7 +29,7 @@ class BubbleNode:
     panel_id: int
     text: str
     raw_text: str = ""
-    bbox: List[float] = field(default_factory=lambda: [0.0, 0.0, 0.0, 0.0]) # [ymin, xmin, ymax, xmax]
+    bbox: List[float] = Field(default_factory=lambda: [0.0, 0.0, 0.0, 0.0]) # [ymin, xmin, ymax, xmax]
     speaker: str = "Narrator"
     speaker_confidence: float = 0.85
     speaker_method: str = "heuristic" # "tail_proximity", "conversational_turn", "lexical_context", "role_heuristic"
@@ -40,17 +40,15 @@ class BubbleNode:
     tail_direction: Optional[str] = "none" # "bottom-left", "bottom-right", "bottom", "top-left", etc.
     is_continuation: bool = False
     parent_bubble_id: Optional[int] = None
-    connected_to: List[int] = field(default_factory=list)
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    connected_to: List[int] = Field(default_factory=list)
+    metadata: Dict[str, Any] = Field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
-        d = asdict(self)
-        return d
+        return self.model_dump()
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'BubbleNode':
-        clean_data = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
-        return cls(**clean_data)
+        return cls.model_validate(data)
 
 
 class BubbleFlowGraph:

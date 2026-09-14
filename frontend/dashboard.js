@@ -99,8 +99,8 @@ async function loadDashboard() {
 
     // Render Tiles
     grid.innerHTML = '';
-    seriesList.forEach((s) => {
-      const card = createSeriesCard(s);
+    seriesList.forEach((s, index) => {
+      const card = createSeriesCard(s, index);
       grid.appendChild(card);
     });
 
@@ -119,8 +119,9 @@ async function loadDashboard() {
 /**
  * Generate a single series card DOM element
  */
-function createSeriesCard(s) {
+function createSeriesCard(s, index = 0) {
   const card = document.createElement('div');
+  card.style.animationDelay = `${index * 0.05}s`;
   const isActive = !!s.is_active;
   card.className = `series-library-card ${isActive ? 'card-active-series' : ''}`;
   card.dataset.slug = s.slug || '';

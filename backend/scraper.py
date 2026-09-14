@@ -223,7 +223,7 @@ class MangaScraper:
         Downloads all pages for a given chapter slug and saves metadata.
         """
         chapters = self.fetch_chapter_list(manga_url)
-        chapter_info = next((c for c in chapters if c["slug"] == slug), None)
+        chapter_info = next((c for c in chapters if c["slug"].lower() == slug.lower()), None)
         active_series = get_active_series()
         series_slug = get_series_slug(manga_url or active_series.get("url", ""))
 
@@ -236,7 +236,7 @@ class MangaScraper:
                     try:
                         with open(cf, "r", encoding="utf-8") as f:
                             c_list = json.load(f)
-                            match = next((c for c in c_list if c["slug"] == slug), None)
+                            match = next((c for c in c_list if c["slug"].lower() == slug.lower()), None)
                             if match:
                                 chapter_info = match
                                 chapters = c_list
@@ -248,6 +248,7 @@ class MangaScraper:
         if not chapter_info:
             raise ValueError(f"Chapter slug '{slug}' not found in catalog")
 
+        slug = chapter_info["slug"]
         chapter_dir = get_series_chapters_dir(series_slug) / slug
         pages_dir = chapter_dir / "pages"
         pages_dir.mkdir(parents=True, exist_ok=True)
@@ -269,31 +270,38 @@ class MangaScraper:
 
         print(f"[Scraper] Downloading {total_pages} pages for {chapter_info['title']} (force={force_download})...")
 
-        page_records = []
-        async with httpx.AsyncClient(follow_redirects=True) as client:
-            for idx, img_url in enumerate(image_urls, start=1):
+        page_records = [None] * total_pages
+        semaphore = asyncio.Semaphore(3)
+
+        async def fetch_page(idx, img_url, client_session):
+            async with semaphore:
                 ext = img_url.split(".")[-1].split("?")[0]
                 if ext not in ["jpg", "jpeg", "png", "webp"]:
                     ext = "jpg"
                 page_filename = f"page_{idx:03d}.{ext}"
                 dest_path = pages_dir / page_filename
 
-                meta = await self.download_page(client, img_url, dest_path, force_download=force_download)
-                page_records.append({
+                meta = await self.download_page(client_session, img_url, dest_path, force_download=force_download)
+                
+                page_records[idx - 1] = {
                     "index": idx,
                     "filename": page_filename,
                     "rel_path": f"/api/static/series/{series_slug}/chapters/{slug}/pages/{page_filename}",
                     "url": img_url,
                     "width": meta["width"] if meta else 800,
                     "height": meta["height"] if meta else 1200
-                })
+                }
 
-                self.active_downloads[slug]["current_page"] = idx
-                self.active_downloads[slug]["percent"] = int((idx / total_pages) * 100)
+                self.active_downloads[slug]["current_page"] += 1
+                self.active_downloads[slug]["percent"] = int((self.active_downloads[slug]["current_page"] / total_pages) * 100)
                 if progress_callback:
                     progress_callback(self.active_downloads[slug])
                 
                 await asyncio.sleep(0.1) # polite throttling
+
+        async with httpx.AsyncClient(follow_redirects=True) as client:
+            tasks = [fetch_page(idx, url, client) for idx, url in enumerate(image_urls, start=1)]
+            await asyncio.gather(*tasks)
 
         # Save chapter metadata
         meta_data = {

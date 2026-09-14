@@ -73,8 +73,11 @@ def get_active_series() -> dict:
         "downloaded_chapters": ["1a", "1b"]
     }
 
-def set_active_series(url_or_slug: str) -> dict:
+def set_active_series(url_or_slug: str | dict) -> dict:
     """Switches the active series to the one matching url or slug."""
+    if isinstance(url_or_slug, dict):
+        url_or_slug = url_or_slug.get("url") or url_or_slug.get("slug", "")
+
     collection = get_series_collection()
     matched = None
     for item in collection:
