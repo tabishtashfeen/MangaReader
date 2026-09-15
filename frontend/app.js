@@ -151,6 +151,7 @@ class MotionMangaApp {
 
     // HUD controls
     this.btnPlayPause = document.getElementById("btn-play-pause");
+    this.btnExportVideo = document.getElementById("btn-export-video");
     this.iconPlay = document.getElementById("icon-play");
     this.iconPause = document.getElementById("icon-pause");
     this.btnPrev = document.getElementById("btn-prev-panel");
@@ -238,6 +239,10 @@ class MotionMangaApp {
     this.selectPopoverDirection = document.getElementById("select-popover-direction");
     this.selectPopoverTts = document.getElementById("select-popover-tts");
     this.checkboxPopoverSfx = document.getElementById("checkbox-popover-sfx");
+    this.checkboxPopoverColorize = document.getElementById("checkbox-popover-colorize");
+    this.autoColorizeEnabled = localStorage.getItem("mm_auto_colorize") === "true";
+    this.checkboxPopoverSam = document.getElementById("checkbox-popover-sam");
+    this.samCutoutEnabled = localStorage.getItem("mm_sam_cutout") === "true";
     this.checkboxPopoverBgm = document.getElementById("checkbox-popover-bgm");
     this.checkboxPopoverHeatmap = document.getElementById("checkbox-popover-heatmap");
     this.btnReprocessActive = document.getElementById("btn-reprocess-active");
@@ -481,6 +486,10 @@ class MotionMangaApp {
     this.btnPlayPause.addEventListener("click", () => this.togglePlayPause());
     this.btnPrev.addEventListener("click", () => this.prevDialogue());
     this.btnNext.addEventListener("click", () => this.nextDialogue());
+
+    if (this.btnExportVideo) {
+      this.btnExportVideo.addEventListener("click", () => this.startVideoExport());
+    }
     this.btnToggleMotion.addEventListener("click", () => {
       this.motionFXEnabled = !this.motionFXEnabled;
       this.btnToggleMotion.classList.toggle("toggle-active", this.motionFXEnabled);
@@ -565,6 +574,26 @@ class MotionMangaApp {
       this.selectPopoverTts.value = this.ttsEngine;
       this.selectPopoverTts.addEventListener("change", (e) => {
         this.setTtsEngine(e.target.value, true);
+      });
+    }
+
+    // Popover Auto-Colorize Checkbox
+    if (this.checkboxPopoverColorize) {
+      this.checkboxPopoverColorize.checked = this.autoColorizeEnabled;
+      this.checkboxPopoverColorize.addEventListener("change", (e) => {
+        this.autoColorizeEnabled = e.target.checked;
+        localStorage.setItem("mm_auto_colorize", this.autoColorizeEnabled);
+        window.showToast(`Auto-Colorize: ${this.autoColorizeEnabled ? 'ON' : 'OFF'}`, 'info');
+      });
+    }
+
+    // Popover SAM Cutout Checkbox
+    if (this.checkboxPopoverSam) {
+      this.checkboxPopoverSam.checked = this.samCutoutEnabled;
+      this.checkboxPopoverSam.addEventListener("change", (e) => {
+        this.samCutoutEnabled = e.target.checked;
+        localStorage.setItem("mm_sam_cutout", this.samCutoutEnabled);
+        window.showToast(`Cinematic Bokeh (SAM): ${this.samCutoutEnabled ? 'ON' : 'OFF'}`, 'info');
       });
     }
 
@@ -1308,6 +1337,9 @@ class MotionMangaApp {
         if (window.audioManager) {
           window.audioManager.playPageTurn();
         }
+        
+        // Enhance with AI Colorization & Depth
+        this.processPageVisuals(targetPage.rel_path);
       }
     }
 
@@ -1828,9 +1860,39 @@ class MotionMangaApp {
       this.currentDialogueIndex++;
       this.jumpToDialogue(this.currentDialogueIndex);
     } else {
+      this.togglePlayPause(); // Stop playback when chapter ends
+      if (window.videoExportManager && window.videoExportManager.isRecording) {
+        window.videoExportManager.stopRecording();
+        document.getElementById("recording-indicator")?.classList.add("hidden");
+      }
       // Chapter finished! Transition to next chapter
       this.advanceToNextChapter();
     }
+  }
+
+  startVideoExport() {
+    if (!window.videoExportManager || !window.audioManager) {
+      window.showToast("Export components not loaded.", "error");
+      return;
+    }
+    
+    // Reset to start of chapter
+    this.jumpToDialogue(0);
+    
+    // Small delay to let images load before starting record & play
+    setTimeout(() => {
+      const destNode = window.audioManager.getMediaStreamDestination();
+      // Pass null for canvas as videoExportManager automatically selects Pixi.js canvas if available
+      const started = window.videoExportManager.startRecording(null, destNode);
+      
+      if (started) {
+        const indicator = document.getElementById("recording-indicator");
+        if (indicator) indicator.classList.remove("hidden");
+        if (!this.isPlaying) {
+          this.togglePlayPause();
+        }
+      }
+    }, 1000);
   }
 
   togglePlayPause() {
@@ -3347,6 +3409,63 @@ class MotionMangaApp {
   initParticles() {
 
     // Canvas background particles and procedural VFX are managed by ParallaxVFXEngine
+  }
+
+  async processPageVisuals(imagePath) {
+    let finalImagePath = imagePath;
+    let depthImagePath = null;
+
+    try {
+      // 1. Colorization
+      if (this.autoColorizeEnabled) {
+        window.showToast("Colorizing page...", "info", 2000);
+        const colRes = await fetch("/api/colorization/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image_path: finalImagePath })
+        });
+        if (colRes.ok) {
+          const colData = await colRes.json();
+          finalImagePath = colData.color_image_path;
+          this.cinemaImg.src = finalImagePath; // Hot swap to color!
+        }
+      }
+
+      // 2. SAM Cutouts
+      if (this.samCutoutEnabled && window.parallaxVFX) {
+        window.showToast("Segmenting character...", "info", 2000);
+        const samRes = await fetch("/api/segmentation/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image_path: finalImagePath })
+        });
+        if (samRes.ok) {
+          const samData = await samRes.json();
+          // Wire up Pixi.js with cutouts and optionally depth map (if we had it, but we haven't fetched it yet here, so let's fetch depth first or pass null)
+          // To be safe, we'll fetch depth below anyway if needed. 
+          // For now, let's just use the cutout parallax.
+          window.parallaxVFX.loadCutoutParallax(samData.bg_path, samData.fg_path, null);
+          return; // Skip normal depth map loading
+        }
+      }
+
+      // 3. Depth Map
+      if (window.parallaxVFX && this.motionFXEnabled) {
+        const depthRes = await fetch("/api/depth/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image_path: finalImagePath })
+        });
+        if (depthRes.ok) {
+          const depthData = await depthRes.json();
+          depthImagePath = depthData.depth_map_path;
+          // Wire up Pixi.js
+          window.parallaxVFX.loadDepthMap(finalImagePath, depthImagePath);
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to process page visuals:", e);
+    }
   }
 }
 

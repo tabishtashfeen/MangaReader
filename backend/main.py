@@ -55,6 +55,9 @@ from backend.narrator_engine import (
 from backend.preferences import (
     preferences_manager, UserPreferences
 )
+from backend.depth_engine import depth_engine
+from backend.colorization_engine import colorization_engine
+from backend.segmentation_engine import segmentation_engine
 
 app = FastAPI(
     title="Motion Manga AI",
@@ -193,6 +196,42 @@ def update_download_tts_progress(data: dict):
     download_progress["tts_text"] = data.get("text", "")
     download_progress["message"] = f"Kokoro TTS: line {download_progress['tts_current']}/{download_progress['tts_total']} ({download_progress['tts_speaker']})"
 
+
+class DepthRequest(BaseModel):
+    image_path: str
+
+@app.post("/api/depth/generate")
+def generate_depth(req: DepthRequest):
+    """Generates a 2.5D depth map for the given image path."""
+    try:
+        depth_path = depth_engine.generate_depth_map(req.image_path)
+        return {"status": "success", "depth_map_path": depth_path}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+class ColorizationRequest(BaseModel):
+    image_path: str
+
+@app.post("/api/colorization/generate")
+def generate_colorization(req: ColorizationRequest):
+    """Generates a colorized version of the given manga page."""
+    try:
+        color_path = colorization_engine.colorize_image(req.image_path)
+        return {"status": "success", "color_image_path": color_path}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+class SegmentationRequest(BaseModel):
+    image_path: str
+
+@app.post("/api/segmentation/generate")
+def generate_segmentation(req: SegmentationRequest):
+    """Segments the main subject from the background."""
+    try:
+        result = segmentation_engine.generate_cutout(req.image_path)
+        return {"status": "success", "fg_path": result["fg_path"], "bg_path": result["bg_path"]}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/api/series/active")
 def get_current_active_series():

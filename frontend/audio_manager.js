@@ -109,6 +109,10 @@ class MotionAudioManager {
       const initialMaster = this.channels.master.muted ? 0.0 : this.channels.master.volume;
       this.masterGain.gain.setValueAtTime(initialMaster, this.ctx.currentTime);
       this.masterGain.connect(this.ctx.destination);
+      
+      // Dedicated stream destination for Video Export
+      this.streamDestination = this.ctx.createMediaStreamDestination();
+      this.masterGain.connect(this.streamDestination);
 
       // 2. Voice / Dialogue Bus (Routes spoken lines to Master)
       this.voiceGain = this.ctx.createGain();
@@ -170,6 +174,10 @@ class MotionAudioManager {
    * Connects an HTML5 <audio> element through the Web Audio voice bus.
    * Enables hardware volume scaling, metering, and ducking coordination.
    */
+  getMediaStreamDestination() {
+    return this.streamDestination;
+  }
+
   connectVoiceElement(audioElement) {
     if (!audioElement || !this.ctx || this.voiceMediaSource) return;
     try {

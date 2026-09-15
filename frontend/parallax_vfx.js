@@ -28,6 +28,9 @@ class ParallaxVFXEngine {
     this.comicTexts = [];
     this.activeFocusPoint = { x: 0.5, y: 0.5 };
 
+    this.pixiApp = null;
+    this.displacementFilter = null;
+
     this.init();
   }
 
@@ -62,6 +65,87 @@ class ParallaxVFXEngine {
 
     // Start Render Loop
     this.render();
+  }
+
+  initPixi() {
+    if (!window.PIXI || this.pixiApp) return;
+    this.pixiApp = new PIXI.Application({
+      width: window.innerWidth,
+      height: window.innerHeight,
+      transparent: true,
+      backgroundAlpha: 0,
+      resizeTo: window
+    });
+    
+    if (this.cameraRig) {
+      this.cameraRig.appendChild(this.pixiApp.view);
+      this.pixiApp.view.style.position = 'absolute';
+      this.pixiApp.view.style.top = '0';
+      this.pixiApp.view.style.left = '0';
+      this.pixiApp.view.style.zIndex = '5';
+      this.pixiApp.view.style.pointerEvents = 'none';
+      this.pixiApp.view.style.width = '100%';
+      this.pixiApp.view.style.height = '100%';
+    }
+  }
+
+  loadDepthMap(imageSrc, depthSrc) {
+    if (!window.PIXI) return;
+    if (!this.pixiApp) this.initPixi();
+    
+    this.pixiApp.stage.removeChildren();
+
+    const imgSprite = PIXI.Sprite.from(imageSrc);
+    const depthSprite = PIXI.Sprite.from(depthSrc);
+    
+    // Fit to screen roughly
+    imgSprite.width = this.pixiApp.screen.width;
+    imgSprite.height = this.pixiApp.screen.height;
+    
+    depthSprite.width = this.pixiApp.screen.width;
+    depthSprite.height = this.pixiApp.screen.height;
+
+    this.displacementFilter = new PIXI.DisplacementFilter(depthSprite);
+    this.pixiApp.stage.addChild(imgSprite);
+    this.pixiApp.stage.addChild(depthSprite);
+    
+    imgSprite.filters = [this.displacementFilter];
+    
+    // Hide original DOM page layer if we are rendering via WebGL
+    if (this.pageLayer) {
+        this.pageLayer.style.opacity = '0.01'; 
+    }
+  }
+
+  loadCutoutParallax(bgSrc, fgSrc, depthSrc) {
+    if (!window.PIXI) return;
+    if (!this.pixiApp) this.initPixi();
+    
+    this.pixiApp.stage.removeChildren();
+    this.displacementFilter = null;
+
+    const bgSprite = PIXI.Sprite.from(bgSrc);
+    const fgSprite = PIXI.Sprite.from(fgSrc);
+    
+    bgSprite.width = this.pixiApp.screen.width;
+    bgSprite.height = this.pixiApp.screen.height;
+    fgSprite.width = this.pixiApp.screen.width;
+    fgSprite.height = this.pixiApp.screen.height;
+
+    // Optional Cinematic Bokeh blur on background
+    const blurFilter = new PIXI.filters.BlurFilter();
+    blurFilter.blur = 2; // subtle bokeh
+    bgSprite.filters = [blurFilter];
+
+    this.pixiApp.stage.addChild(bgSprite);
+    this.pixiApp.stage.addChild(fgSprite);
+    
+    this.bgSprite = bgSprite;
+    this.fgSprite = fgSprite;
+    
+    if (this.pageLayer) {
+        this.pageLayer.style.opacity = '0.01'; 
+    }
   }
 
   initParticles() {
@@ -110,6 +194,23 @@ class ParallaxVFXEngine {
     // 1. Smooth 2.5D Parallax Interpolation (Lerp)
     this.currentRotX += (this.targetRotX - this.currentRotX) * 0.08;
     this.currentRotY += (this.targetRotY - this.currentRotY) * 0.08;
+
+    if (this.displacementFilter) {
+      // Amplify mouse movement into displacement map strength
+      this.displacementFilter.scale.x = this.currentRotY * 3.5;
+      this.displacementFilter.scale.y = this.currentRotX * 3.5;
+    }
+    
+    if (this.bgSprite && this.fgSprite) {
+      // Manual independent parallax layers for Cutout
+      // Background shifts slightly opposite to mouse
+      this.bgSprite.x = -this.currentRotY * 1.5;
+      this.bgSprite.y = -this.currentRotX * 1.5;
+      
+      // Foreground pops out aggressively
+      this.fgSprite.x = this.currentRotY * 3.5;
+      this.fgSprite.y = this.currentRotX * 3.5;
+    }
 
     if (this.cameraRig && (!window.app || window.app.motionFXEnabled)) {
       // Smoothly tilt the 3D camera rig without overriding manga panel zoom/pan

@@ -55,6 +55,10 @@
 - **F5-TTS Voice Cloning Engine (Phase 6):** Hybrid zero-shot voice cloning adapter supporting custom audio reference clips (3–15s), reference transcripts, fine-grained pitch/speed offsets, and seamless neural fallback to conditioned Kokoro-82M / Edge-TTS with dedicated studio modal UI (`#modal-voice-clone`).
 - **AI Narrator Mode Engine (Phase 6):** Dynamic narrative expansion transforming isolated comic dialogue into rich, third-person cinematic prose (e.g. `Edvan: "Leave immediately."` $\rightarrow$ *"Lord Edvan's voice echoed through the hall. 'Leave immediately.'"*), with 3 reader modes (`off`, `subtitles_only`, `full_audio`) and dual-voice audiobook synthesis.
 - **Personalized Reading Experience (Phase 6):** Centralized preferences engine persisting user-tailored reading speed ($0.5\times - 2.5\times$), camera zoom scale ($1.0\times - 3.0\times$), favorite characters with interactive golden star badges (`⭐`), and audio levels in `data/settings.json`.
+- **True 2.5D Depth Engine (Phase 7):** Real-time generation of 0-255 grayscale depth maps using `transformers` (Depth-Anything) and `Pixi.js` WebGL displacement filters to create genuine optical parallax as the camera moves.
+- **AI Auto-Colorization Pipeline (Phase 7):** Integrates Stable Diffusion (img2img) via the `diffusers` library to automatically colorize black-and-white manga pages in real-time.
+- **Cinematic Bokeh & SAM Cutouts (Phase 7):** Uses Meta's Segment Anything Model (SAM) to isolate the character from the background, creating extreme multi-plane parallax depth and background blur effects.
+- **Headless Cinematic Video Export (Phase 7):** Merges the Pixi.js WebGL canvas stream with the 5-channel Web Audio master destination using the `MediaRecorder` API to export perfectly synchronized, high-quality `.webm` video files directly from the browser.
 - **Local Neural Speech Synthesis:** Integrates **Kokoro-82M ONNX** for offline neural voices, with an automatic fallback pipeline to Microsoft **Edge-TTS**.
 - **Context-Aware Speaker Attribution & Voice Profiles:** Assigns dialogue to persistent character voice profiles (`voice_model`, `pitch_shift`, `speed`, `confidence`) with dynamic prosody and Azure SSML expressions.
 - **2.5D Kinetic Camera Engine:** Automatically generates camera pan and zoom trajectories targeting active speech bubbles with subtle Ken Burns drift, screen shake on impact, and dynamic rack focus.
@@ -89,6 +93,9 @@ graph TD
         VoiceCloner["voice_cloner.py (F5-TTS & Fallback Cloning)"]
         NarratorEng["narrator_engine.py (AI Contextual Prose & Synthesis)"]
         PrefsMgr["preferences.py (User Reading Preferences)"]
+        DepthEng["depth_engine.py (Transformers Depth Map)"]
+        ColorEng["colorization_engine.py (AI Auto-Colorization)"]
+        SegmentEng["segmentation_engine.py (SAM Cutouts)"]
     end
 
     subgraph Data_Storage["Data Directory (data/)"]
@@ -103,8 +110,9 @@ graph TD
         App["app.js (MotionMangaApp Controller)"]
         Dashboard["dashboard.js (Library & Discovery)"]
         AudioMgr["audio_manager.js (Web Audio BGM, SFX & Mixer)"]
-        VFX["parallax_vfx.js (2.5D Tilt, Canvas Speedlines & Particles)"]
+        VFX["parallax_vfx.js (2.5D Tilt, PixiJS Depth Displacement, Canvas VFX)"]
         Progress["progress_manager.js (Dual Download & TTS Tracker)"]
+        VideoExport["video_export_manager.js (MediaRecorder API)"]
     end
 
     Router --> Scraper
@@ -942,6 +950,9 @@ Personalized user preferences controlling pacing, camera zoom, narrator mode, fa
 | `POST` | `/api/user/preferences` | Updates and persists personalized reading preferences to `data/settings.json`. |
 | `POST` | `/api/user/favorites/{character_name}` | Toggles favorite star status for a character. |
 | `GET` | `/api/user/favorites` | Retrieves list of all user favorite characters with their voice profiles. |
+| `POST` | `/api/depth/generate` | Generates a 2.5D depth map for the given image path and returns the path. |
+| `POST` | `/api/colorization/generate` | Generates a colorized version of the given black-and-white manga page and returns the path. |
+| `POST` | `/api/segmentation/generate` | Uses SAM to segment the foreground character and returns paths to the foreground mask and background. |
 
 
 

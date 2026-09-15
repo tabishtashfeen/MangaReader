@@ -774,6 +774,10 @@
         
         <!-- Ambient Background Glow & Vignette -->
         <div class="ambient-backdrop"></div>
+        <div id="recording-indicator" class="hidden" style="position: absolute; top: 20px; right: 20px; z-index: 9999; background: rgba(0,0,0,0.7); padding: 8px 16px; border-radius: 20px; color: #ef4444; font-weight: bold; display: flex; align-items: center; gap: 8px; border: 1px solid #ef4444; box-shadow: 0 0 10px rgba(239, 68, 68, 0.5);">
+          <div style="width: 12px; height: 12px; background: #ef4444; border-radius: 50%; animation: pulse 1s infinite;"></div>
+          RECORDING
+        </div>
         <canvas id="particles-canvas" class="particles-canvas"></canvas>
 
         <!-- Kinetic Camera Viewport -->
@@ -848,6 +852,9 @@
             </button>
             <button id="btn-next-panel" class="hud-btn" title="Next Dialogue (Right Arrow)">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+            </button>
+            <button id="btn-export-video" class="hud-btn" title="Export MP4 Video">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
             </button>
             <div class="hud-divider"></div>
             <button id="btn-toggle-motion" class="hud-btn toggle-active" title="Toggle 2.5D Camera Drift & Panel Zoom">
@@ -1410,6 +1417,7 @@
   <script src="/static/parallax_vfx.js?v=1.1"></script>
   <script src="/static/progress_manager.js?v=1.0"></script>
   <script src="/static/dashboard.js?v=2.0"></script>
+  <script src="/static/video_export_manager.js?v=1.0"></script>
   <script src="/static/app.js?v=2.0"></script>
 </body>
 </html>
